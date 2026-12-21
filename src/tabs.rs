@@ -96,6 +96,8 @@ pub enum TabKind {
     Request(Box<RequestTab>),
     /// Variables editor; `None` is the global scope.
     Environment(Option<String>),
+    /// Load test configuration, live run and results.
+    Performance(Box<crate::perf::PerfTab>),
 }
 
 pub struct Tab {
@@ -107,14 +109,28 @@ impl Tab {
     pub fn request(&self) -> Option<&RequestTab> {
         match &self.kind {
             TabKind::Request(r) => Some(r),
-            TabKind::Environment(_) => None,
+            _ => None,
         }
     }
 
     pub fn request_mut(&mut self) -> Option<&mut RequestTab> {
         match &mut self.kind {
             TabKind::Request(r) => Some(r),
-            TabKind::Environment(_) => None,
+            _ => None,
+        }
+    }
+
+    pub fn perf(&self) -> Option<&crate::perf::PerfTab> {
+        match &self.kind {
+            TabKind::Performance(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    pub fn perf_mut(&mut self) -> Option<&mut crate::perf::PerfTab> {
+        match &mut self.kind {
+            TabKind::Performance(p) => Some(p),
+            _ => None,
         }
     }
 
@@ -129,6 +145,7 @@ pub enum SidebarSection {
     Collections,
     Environments,
     History,
+    Performance,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -144,6 +161,12 @@ pub enum SessionTab {
     },
     Environment {
         env_id: Option<String>,
+    },
+    Performance {
+        config: crate::perf::PerfConfig,
+        /// Run shown in the tab, restored from the load-test history.
+        #[serde(default)]
+        result_id: Option<String>,
     },
 }
 
@@ -169,6 +192,10 @@ impl Session {
                         view: r.req_view,
                     },
                     TabKind::Environment(e) => SessionTab::Environment { env_id: e.clone() },
+                    TabKind::Performance(p) => SessionTab::Performance {
+                        config: p.config.clone(),
+                        result_id: p.result.as_ref().map(|r| r.id.clone()),
+                    },
                 })
                 .collect(),
             active,
@@ -203,11 +230,16 @@ mod tests {
                 id: 2,
                 kind: TabKind::Environment(None),
             },
+            Tab {
+                id: 3,
+                kind: TabKind::Performance(Box::new(crate::perf::PerfTab::new(crate::perf::PerfConfig::for_target(Some("c".into()), None)))),
+            },
         ];
         let s = Session::capture(&tabs, 1, SidebarSection::History);
         let text = serde_json::to_string(&s).unwrap();
         let back: Session = serde_json::from_str(&text).unwrap();
-        assert_eq!(back.tabs.len(), 2);
+        assert_eq!(back.tabs.len(), 3);
+        assert!(matches!(&back.tabs[2], SessionTab::Performance { config, result_id: None } if config.collection_id.as_deref() == Some("c")));
         assert_eq!(back.active, 1);
         assert_eq!(back.sidebar, SidebarSection::History);
         assert!(matches!(&back.tabs[0], SessionTab::Request { collection_id: Some(c), .. } if c == "c"));

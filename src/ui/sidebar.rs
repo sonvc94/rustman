@@ -23,6 +23,7 @@ impl RustmanApp {
                             (SidebarSection::Collections, "📁", "Collections"),
                             (SidebarSection::Environments, "🌐", "Environments"),
                             (SidebarSection::History, "🕘", "History"),
+                            (SidebarSection::Performance, "📈", "Performance"),
                         ] {
                             self.section_button(ui, section, icon, label);
                             ui.add_space(4.0);
@@ -41,6 +42,7 @@ impl RustmanApp {
                         SidebarSection::Collections => self.collections_view(ui),
                         SidebarSection::Environments => self.environments_view(ui),
                         SidebarSection::History => self.history_view(ui),
+                        SidebarSection::Performance => self.performance_runs_view(ui),
                     }
                 });
             });
@@ -215,6 +217,12 @@ impl RustmanApp {
         if ui.button("Export (Postman v2.1)…").clicked() {
             self.actions.push(Action::ExportCollection(cid.clone()));
         }
+        if ui.button("Run performance test").clicked() {
+            self.actions.push(Action::OpenPerformance {
+                collection_id: Some(cid.clone()),
+                item_id: None,
+            });
+        }
         ui.separator();
         if ui.button(RichText::new("Delete").color(self.colors().error)).clicked() {
             self.actions.push(Action::ConfirmDeleteCollection(cid));
@@ -257,6 +265,12 @@ impl RustmanApp {
             self.actions.push(Action::DuplicateItem {
                 collection_id: cid.clone(),
                 item_id: iid.clone(),
+            });
+        }
+        if ui.button("Run performance test").clicked() {
+            self.actions.push(Action::OpenPerformance {
+                collection_id: Some(cid.clone()),
+                item_id: Some(iid.clone()),
             });
         }
         ui.separator();
@@ -493,6 +507,94 @@ impl RustmanApp {
                         self.actions.push(Action::DeleteHistory(h.id.clone()));
                     }
                 });
+            }
+        });
+    }
+}
+
+impl RustmanApp {
+    /// Saved load-test runs, newest first.
+    fn performance_runs_view(&mut self, ui: &mut Ui) {
+        let c = self.colors();
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Performance runs").strong().color(c.text));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if !self.load_runs.is_empty() && ui.small_button("Clear all").clicked() {
+                    self.actions.push(Action::ClearLoadRuns);
+                }
+            });
+        });
+        if crate::ui::widgets::accent_button(ui, "+ New performance test", &c, Vec2::new(ui.available_width(), 28.0)).clicked() {
+            self.actions.push(Action::OpenPerformance {
+                collection_id: None,
+                item_id: None,
+            });
+        }
+        ui.add_space(4.0);
+        if self.load_runs.is_empty() {
+            ui.label(RichText::new("Finished performance tests are saved here.").color(c.text_secondary));
+            return;
+        }
+        let shown = self
+            .tabs
+            .get(self.active)
+            .and_then(|t| t.perf())
+            .and_then(|p| p.result.as_ref())
+            .map(|r| r.id.clone());
+        egui::ScrollArea::vertical().id_salt("perf_runs_scroll").auto_shrink([false, false]).show(ui, |ui| {
+            for r in &self.load_runs {
+                let label = r.status_label();
+                let color = match label {
+                    "passed" => c.success,
+                    "stopped" => c.warning,
+                    _ => c.error,
+                };
+                // Reserve the background slot so the highlight sits under the text.
+                let bg = ui.painter().add(egui::Shape::Noop);
+                let row = ui.vertical(|ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        let (dot, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+                        ui.painter().circle_filled(dot.center(), 4.0, color);
+                        ui.add(egui::Label::new(RichText::new(&r.scenario).color(c.text)).truncate().selectable(false));
+                    });
+                    let when = r.started_at.with_timezone(&chrono::Local).format("%b %-d %H:%M");
+                    ui.label(
+                        RichText::new(format!(
+                            "{when} · {} VUs · {:.0} req/s · p95 {}",
+                            r.vus_max,
+                            r.rps,
+                            rustman_core::load::fmt_ms(r.duration.p95)
+                        ))
+                        .small()
+                        .color(c.text_secondary),
+                    );
+                });
+                let rect = row.response.rect.expand2(Vec2::new(2.0, 2.0));
+                let resp = ui.interact(rect, ui.scope_id().with(("perf_run", &r.id)), Sense::click());
+                let fill = if shown.as_deref() == Some(r.id.as_str()) {
+                    Some(c.hover)
+                } else if resp.hovered() {
+                    Some(c.hover.gamma_multiply(0.5))
+                } else {
+                    None
+                };
+                if let Some(fill) = fill {
+                    ui.painter().set(bg, egui::Shape::rect_filled(rect, 3.0, fill));
+                }
+                let resp = resp.on_hover_text(format!("{} · {}", label, r.options.profile.describe()));
+                if resp.clicked() {
+                    self.actions.push(Action::OpenLoadRun(r.id.clone()));
+                }
+                resp.context_menu(|ui| {
+                    if ui.button("Open").clicked() {
+                        self.actions.push(Action::OpenLoadRun(r.id.clone()));
+                    }
+                    if ui.button(RichText::new("Delete").color(c.error)).clicked() {
+                        self.actions.push(Action::DeleteLoadRun(r.id.clone()));
+                    }
+                });
+                ui.add_space(4.0);
             }
         });
     }

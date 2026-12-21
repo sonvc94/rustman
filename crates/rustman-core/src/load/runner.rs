@@ -114,6 +114,11 @@ impl RunControl {
         f(&mut g)
     }
 
+    /// VUs currently running (or draining).
+    pub fn active_vus(&self) -> u32 {
+        self.with_metrics(|m| m.vus)
+    }
+
     /// Summary of the run so far (thresholds evaluated on current values).
     pub fn snapshot(&self) -> Option<LoadSummary> {
         let meta = self.inner.meta.lock().ok()?.clone()?;

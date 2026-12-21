@@ -8,8 +8,13 @@
 //! `theme=light|dark`, `accent=<RRGGBB>`, `sidebar=collections|environments|history`,
 //! `settings` (open the Settings dialog), `close-dialog`, `tab=<index>`,
 //! `screenshot=<path.png>` (waits until written) and `quit`.
+//! Performance tests: `sidebar=performance`, `perf` / `perf=<collection name>`
+//! (open a Performance tab), `perf-run` (start the active tab's test),
+//! `perf-stop`, `perf-wait` (until the active test has finished) and
+//! `perf-view=overview|requests|checks`.
 
 use crate::app::{Action, RustmanApp};
+use crate::perf::ResultView;
 use crate::tabs::SidebarSection;
 use crate::theme::ThemeMode;
 use std::collections::VecDeque;
@@ -32,6 +37,11 @@ pub enum Step {
     Tab(usize),
     Screenshot(PathBuf),
     Quit,
+    Perf(Option<String>),
+    PerfRun,
+    PerfStop,
+    PerfWait,
+    PerfView(ResultView),
 }
 
 pub fn parse(script: &str) -> Result<Vec<Step>, String> {
@@ -62,6 +72,7 @@ pub fn parse(script: &str) -> Result<Vec<Step>, String> {
                     "collections" => SidebarSection::Collections,
                     "environments" => SidebarSection::Environments,
                     "history" => SidebarSection::History,
+                    "performance" => SidebarSection::Performance,
                     _ => return Err(format!("bad sidebar: {v}")),
                 }),
                 "settings" => Step::Settings,
@@ -69,6 +80,16 @@ pub fn parse(script: &str) -> Result<Vec<Step>, String> {
                 "tab" => Step::Tab(v.parse().map_err(|_| format!("bad tab: {v}"))?),
                 "screenshot" => Step::Screenshot(PathBuf::from(v)),
                 "quit" => Step::Quit,
+                "perf" => Step::Perf((!v.is_empty()).then(|| v.to_string())),
+                "perf-run" => Step::PerfRun,
+                "perf-stop" => Step::PerfStop,
+                "perf-wait" => Step::PerfWait,
+                "perf-view" => Step::PerfView(match v {
+                    "overview" => ResultView::Overview,
+                    "requests" => ResultView::Requests,
+                    "checks" => ResultView::Checks,
+                    _ => return Err(format!("bad perf-view: {v}")),
+                }),
                 _ => return Err(format!("unknown step: {s}")),
             })
         })
@@ -82,6 +103,7 @@ pub struct Automation {
     steps: VecDeque<Step>,
     wait_until: Option<Instant>,
     waiting_send: bool,
+    waiting_perf: bool,
     shot: Option<ShotSlot>,
 }
 
@@ -94,6 +116,7 @@ impl Automation {
                 // Let the first frames lay out before acting.
                 wait_until: Some(Instant::now() + Duration::from_millis(500)),
                 waiting_send: false,
+                waiting_perf: false,
                 shot: None,
             }),
             Err(e) => {
@@ -122,6 +145,13 @@ impl RustmanApp {
                     break 'busy true;
                 }
                 auto.waiting_send = false;
+            }
+            if auto.waiting_perf {
+                let running = self.tabs.get(self.active).and_then(|t| t.perf()).is_some_and(|p| p.is_running());
+                if running {
+                    break 'busy true;
+                }
+                auto.waiting_perf = false;
             }
             if let Some(shot) = &auto.shot {
                 let done = shot.lock().map(|mut g| g.take()).unwrap_or(None);
@@ -175,6 +205,21 @@ impl RustmanApp {
                     auto.shot = Some(slot);
                 }
                 Step::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                Step::Perf(name) => {
+                    let collection_id = name.and_then(|n| self.ws.collections.iter().find(|c| c.name == n).map(|c| c.id.clone()));
+                    self.actions.push(Action::OpenPerformance { collection_id, item_id: None });
+                }
+                Step::PerfRun => self.actions.push(Action::StartLoad(self.active)),
+                Step::PerfStop => self.actions.push(Action::StopLoad(self.active)),
+                Step::PerfWait => {
+                    auto.waiting_perf = true;
+                    auto.wait_until = Some(Instant::now() + Duration::from_millis(100));
+                }
+                Step::PerfView(v) => {
+                    if let Some(p) = self.tabs.get_mut(self.active).and_then(|t| t.perf_mut()) {
+                        p.view = v;
+                    }
+                }
             }
         }
         self.automation = Some(auto);
@@ -203,6 +248,11 @@ mod tests {
         assert_eq!(s[3], Step::Accent([0x13, 0xa8, 0xa8]));
         assert_eq!(s[4], Step::Sidebar(SidebarSection::History));
         assert_eq!(s[6], Step::Quit);
+        let p = parse("sidebar=performance; perf=Demo; perf-run; perf-wait; perf-view=checks; perf-stop; perf").unwrap();
+        assert_eq!(p[0], Step::Sidebar(SidebarSection::Performance));
+        assert_eq!(p[1], Step::Perf(Some("Demo".into())));
+        assert_eq!(p[4], Step::PerfView(ResultView::Checks));
+        assert_eq!(p[6], Step::Perf(None));
         assert!(parse("bogus").is_err());
         assert!(parse("accent=12").is_err());
     }

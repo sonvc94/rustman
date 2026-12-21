@@ -2,6 +2,7 @@
 
 pub mod dialogs;
 pub mod environment;
+pub mod perf;
 pub mod highlight;
 pub mod request;
 pub mod response;
@@ -58,6 +59,12 @@ impl RustmanApp {
                 }
                 if ui.button("Environment").clicked() {
                     self.actions.push(Action::NewEnvironment);
+                }
+                if ui.button("Performance test").clicked() {
+                    self.actions.push(Action::OpenPerformance {
+                        collection_id: None,
+                        item_id: None,
+                    });
                 }
             });
             if ui.button("Import").clicked() {
@@ -175,6 +182,20 @@ impl RustmanApp {
         match &tab.kind {
             TabKind::Request(t) => (Some(t.request.method), t.request.display_name().to_string()),
             TabKind::Environment(None) => (None, "Globals".into()),
+            TabKind::Performance(p) => (
+                None,
+                p.result
+                    .as_ref()
+                    .map(|r| r.scenario.clone())
+                    .or_else(|| {
+                        let c = self.ws.collections.iter().find(|c| Some(&c.id) == p.config.collection_id.as_ref())?;
+                        Some(match p.config.item_id.as_deref().and_then(|id| c.find(id)) {
+                            Some(item) => format!("{} / {}", c.name, item.name()),
+                            None => c.name.clone(),
+                        })
+                    })
+                    .unwrap_or_else(|| "Performance".into()),
+            ),
             TabKind::Environment(Some(id)) => (
                 None,
                 self.ws
@@ -217,7 +238,8 @@ impl RustmanApp {
             p.galley(egui::pos2(x, rect.center().y - g.size().y / 2.0), g.clone(), c.text);
             x += g.size().x + 6.0;
         } else {
-            let g = p.layout_no_wrap("ENV".into(), egui::FontId::monospace(10.5), c.text_secondary);
+            let tag = if self.tabs[i].perf().is_some() { "PERF" } else { "ENV" };
+            let g = p.layout_no_wrap(tag.into(), egui::FontId::monospace(10.5), c.text_secondary);
             p.galley(egui::pos2(x, rect.center().y - g.size().y / 2.0), g.clone(), c.text);
             x += g.size().x + 6.0;
         }
@@ -279,6 +301,10 @@ impl RustmanApp {
         if let TabKind::Environment(env) = &self.tabs[i].kind {
             let env = env.clone();
             self.environment_editor(ui, env);
+            return;
+        }
+        if self.tabs[i].perf().is_some() {
+            self.performance_view(ui, i);
             return;
         }
         let c = self.colors();

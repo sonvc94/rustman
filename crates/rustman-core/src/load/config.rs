@@ -157,10 +157,13 @@ impl Check {
         }
         for key in ["duration", "time", "response_time"] {
             if let Some(rest) = s.strip_prefix(key).and_then(|r| r.trim_start().strip_prefix('<')) {
-                let ms = parse_duration(rest.trim()).map_err(|_| err())?;
-                return Ok(Check::ResponseTimeBelow {
-                    ms: ms.as_millis() as u64,
-                });
+                // A bare number is milliseconds, like the k6 thresholds.
+                let rest = rest.trim();
+                let ms = match rest.parse::<u64>() {
+                    Ok(ms) => ms,
+                    Err(_) => parse_duration(rest).map_err(|_| err())?.as_millis() as u64,
+                };
+                return Ok(Check::ResponseTimeBelow { ms });
             }
         }
         Err(err())
@@ -536,6 +539,8 @@ mod tests {
         assert_eq!(Check::parse("status=200-299").unwrap(), Check::StatusInRange { min: 200, max: 299 });
         assert_eq!(Check::parse("body~ok").unwrap(), Check::BodyContains { text: "ok".into() });
         assert_eq!(Check::parse("duration<1s").unwrap(), Check::ResponseTimeBelow { ms: 1000 });
+        assert_eq!(Check::parse("duration<500").unwrap(), Check::ResponseTimeBelow { ms: 500 });
+        assert_eq!(Check::parse("duration < 250ms").unwrap(), Check::ResponseTimeBelow { ms: 250 });
         assert!(Check::parse("foo").is_err());
     }
 

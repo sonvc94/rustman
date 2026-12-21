@@ -4,12 +4,19 @@
 
 mod app;
 mod automation;
+mod perf;
 mod tabs;
 mod theme;
 mod ui;
 
 fn main() -> eframe::Result {
     rustman_core::http::ensure_crypto_provider();
+    // Headless load test: `rustman run <collection.json> [options]`.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("run") {
+        attach_console();
+        std::process::exit(rustman_core::load::cli::main(&args[1..]));
+    }
     let viewport = egui::ViewportBuilder::default()
         .with_title("Rustman")
         .with_app_id("rustman")
@@ -22,6 +29,25 @@ fn main() -> eframe::Result {
     };
     eframe::run_native("Rustman", options, Box::new(|cc| Ok(Box::new(app::RustmanApp::new(cc)))))
 }
+
+/// Release builds on Windows are GUI programs without a console; reuse the
+/// parent's console so `rustman run` output shows up in the terminal.
+/// (`rustman-cli` is the console build that shells also wait for.)
+#[cfg(windows)]
+fn attach_console() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn AttachConsole(process_id: u32) -> i32;
+    }
+    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    // SAFETY: plain Win32 call without pointers; failure just means no console.
+    unsafe {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
+#[cfg(not(windows))]
+fn attach_console() {}
 
 /// Rustman's own icon, drawn procedurally: an orange rounded square with a
 /// white orbit ring and satellite dot.

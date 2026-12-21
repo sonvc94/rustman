@@ -75,6 +75,15 @@ pub enum Action {
     DeleteHistory(String),
     OpenSettings,
     ToggleTheme,
+    /// New Performance tab for a collection (first one when `None`) and an
+    /// optional folder or request in it.
+    OpenPerformance { collection_id: Option<String>, item_id: Option<String> },
+    OpenLoadRun(String),
+    StartLoad(usize),
+    StopLoad(usize),
+    DeleteLoadRun(String),
+    ClearLoadRuns,
+    ExportLoad { tab: usize, html: bool },
 }
 
 pub struct RustmanApp {
@@ -101,6 +110,14 @@ pub struct RustmanApp {
     pub last_session_save: Instant,
     pub theme_applied: Option<Settings>,
     pub automation: Option<crate::automation::Automation>,
+    /// Runtime for load tests, created on the first run so that load never
+    /// competes with the UI's own sends.
+    pub load_runtime: Option<tokio::runtime::Runtime>,
+    pub load_tx: mpsc::Sender<crate::perf::LoadDone>,
+    pub load_rx: mpsc::Receiver<crate::perf::LoadDone>,
+    /// Finished load tests, newest first.
+    pub load_runs: Vec<rustman_core::load::LoadSummary>,
+    pub load_runs_dirty: bool,
 }
 
 impl RustmanApp {
@@ -123,6 +140,8 @@ impl RustmanApp {
             HttpEngine::new(&EngineOptions::default()).expect("HTTP client")
         };
         let (tx, rx) = mpsc::channel();
+        let (load_tx, load_rx) = mpsc::channel();
+        let load_runs: Vec<rustman_core::load::LoadSummary> = store.load_or_default(rustman_core::load::LOAD_RUNS_FILE);
         let mut app = Self {
             store,
             ws,
@@ -147,6 +166,11 @@ impl RustmanApp {
             last_session_save: Instant::now(),
             theme_applied: None,
             automation: crate::automation::Automation::from_env(),
+            load_runtime: None,
+            load_tx,
+            load_rx,
+            load_runs,
+            load_runs_dirty: false,
         };
         for t in session.tabs {
             let kind = match t {
@@ -162,6 +186,13 @@ impl RustmanApp {
                     TabKind::Request(Box::new(rt))
                 }
                 SessionTab::Environment { env_id } => TabKind::Environment(env_id),
+                SessionTab::Performance { config, result_id } => {
+                    let mut p = crate::perf::PerfTab::new(config);
+                    p.result = result_id
+                        .and_then(|id| app.load_runs.iter().find(|r| r.id == id).cloned())
+                        .map(Box::new);
+                    TabKind::Performance(Box::new(p))
+                }
             };
             app.push_tab(kind);
         }
@@ -186,7 +217,7 @@ impl RustmanApp {
         });
     }
 
-    fn push_tab(&mut self, kind: TabKind) -> usize {
+    pub fn push_tab(&mut self, kind: TabKind) -> usize {
         let id = self.next_tab_id;
         self.next_tab_id += 1;
         self.tabs.push(Tab { id, kind });
@@ -340,6 +371,12 @@ impl RustmanApp {
                 errors.push(e);
             }
         }
+        if self.load_runs_dirty {
+            self.load_runs_dirty = false;
+            if let Err(e) = self.store.save(rustman_core::load::LOAD_RUNS_FILE, &self.load_runs) {
+                errors.push(e);
+            }
+        }
         if self.settings_dirty {
             self.settings_dirty = false;
             if let Err(e) = self.store.save(SETTINGS_FILE, &self.settings) {
@@ -384,6 +421,8 @@ impl RustmanApp {
                     if let Some(f) = self.tabs[i].request_mut().and_then(|t| t.in_flight.take()) {
                         f.handle.abort();
                     }
+                    // The run winds down and still lands in the history.
+                    self.stop_load(i);
                     self.tabs.remove(i);
                     if self.tabs.is_empty() {
                         self.new_request_tab(Request::default(), None);
@@ -427,6 +466,16 @@ impl RustmanApp {
                     self.active = self.push_tab(TabKind::Environment(env));
                 }
             }
+            Action::OpenPerformance { collection_id, item_id } => self.open_performance(collection_id, item_id),
+            Action::OpenLoadRun(id) => self.open_load_run(&id),
+            Action::StartLoad(i) => self.start_load(i, ctx),
+            Action::StopLoad(i) => self.stop_load(i),
+            Action::DeleteLoadRun(id) => self.delete_load_run(&id),
+            Action::ClearLoadRuns => {
+                self.load_runs.clear();
+                self.load_runs_dirty = true;
+            }
+            Action::ExportLoad { tab, html } => self.export_load(tab, html),
             Action::Send(i) => self.send(i, ctx),
             Action::Cancel(i) => self.cancel(i),
             Action::Save(i) => self.save_tab(i),
@@ -724,7 +773,8 @@ impl RustmanApp {
             return;
         }
         if send {
-            self.actions.push(Action::Send(self.active));
+            let perf = self.tabs.get(self.active).is_some_and(|t| t.perf().is_some());
+            self.actions.push(if perf { Action::StartLoad(self.active) } else { Action::Send(self.active) });
         }
         if save {
             self.actions.push(Action::Save(self.active));
@@ -738,7 +788,7 @@ impl RustmanApp {
     }
 }
 
-fn sanitize_file_name(name: &str) -> String {
+pub fn sanitize_file_name(name: &str) -> String {
     let s: String = name
         .chars()
         .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' || c == ' ' { c } else { '_' })
@@ -750,6 +800,7 @@ impl eframe::App for RustmanApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll_results();
+        self.poll_load(&ctx);
         if self.theme_applied.as_ref() != Some(&self.settings) {
             self.settings.apply(&ctx);
             self.theme_applied = Some(self.settings.clone());

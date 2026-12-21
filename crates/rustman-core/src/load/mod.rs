@@ -19,7 +19,7 @@ pub mod summary;
 pub use config::*;
 pub use metrics::{CheckCount, LatencyStats, TimePoint};
 pub use runner::{LoadTest, Phase, RunControl, run};
-pub use summary::{LoadSummary, StepSummary, ThresholdResult};
+pub use summary::{LoadSummary, StepSummary, ThresholdResult, fmt_bytes, fmt_ms, fmt_num};
 
 /// Saved load-test runs (newest first) in the data directory.
 pub const LOAD_RUNS_FILE: &str = "load_runs.json";
