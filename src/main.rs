@@ -53,45 +53,35 @@ fn attach_console() {
 #[cfg(not(windows))]
 fn attach_console() {}
 
-/// Rustman's own icon, drawn procedurally: an orange rounded square with a
-/// white orbit ring and satellite dot.
+/// Rustman's own icon (orange tile, white "R", teal lightning badge), from
+/// `assets/icon/window.png`, which `scripts/make-icons.sh` renders.
 fn app_icon() -> egui::IconData {
-    const N: usize = 256;
-    let mut rgba = vec![0u8; N * N * 4];
-    let c = N as f32 / 2.0;
-    for y in 0..N {
-        for x in 0..N {
-            let fx = x as f32 + 0.5;
-            let fy = y as f32 + 0.5;
-            // Rounded-square mask.
-            let r = 56.0;
-            let qx = (fx - c).abs() - (c - 8.0 - r);
-            let qy = (fy - c).abs() - (c - 8.0 - r);
-            let outside =
-                (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - r;
-            let mask = (0.5 - outside).clamp(0.0, 1.0);
-            if mask <= 0.0 {
-                continue;
-            }
-            let mut col = [0xf2 as f32, 0x6b as f32, 0x3a as f32];
-            let d = ((fx - c).powi(2) + (fy - c).powi(2)).sqrt();
-            let ring = (1.0 - ((d - 62.0).abs() - 11.0).clamp(0.0, 1.0)).clamp(0.0, 1.0);
-            let sat = ((fx - (c + 44.0)).powi(2) + (fy - (c - 44.0)).powi(2)).sqrt();
-            let dot = (24.5 - sat).clamp(0.0, 1.0);
-            let white = ring.max(dot);
-            for ch in &mut col {
-                *ch = *ch + (255.0 - *ch) * white;
-            }
-            let i = (y * N + x) * 4;
-            rgba[i] = col[0] as u8;
-            rgba[i + 1] = col[1] as u8;
-            rgba[i + 2] = col[2] as u8;
-            rgba[i + 3] = (mask * 255.0) as u8;
-        }
+    decode_icon(include_bytes!("../assets/icon/window.png")).unwrap_or_default()
+}
+
+fn decode_icon(bytes: &[u8]) -> Option<egui::IconData> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    if info.color_type != png::ColorType::Rgba {
+        return None;
     }
-    egui::IconData {
-        rgba,
-        width: N as u32,
-        height: N as u32,
+    buf.truncate(info.buffer_size());
+    Some(egui::IconData {
+        rgba: buf,
+        width: info.width,
+        height: info.height,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn window_icon_decodes() {
+        let icon = super::app_icon();
+        assert_eq!((icon.width, icon.height), (256, 256));
+        assert_eq!(icon.rgba.len(), 256 * 256 * 4);
     }
 }

@@ -19,3 +19,6 @@ uuid = { version = "1.29.3", features = ["v4"] }
 [workspace]
 members = [".", "crates/rustman-core"]
 default-members = [".", "crates/rustman-core"]
+
+[build-dependencies]
+embed-resource = "3.0.12"

@@ -1,0 +1,33 @@
+// Windows resources for Rustman.exe: icon, version info and manifest.
+// build.rs fills in the @...@ placeholders, writes the result to OUT_DIR and
+// compiles it (windres for the -gnu target, llvm-rc or rc.exe for -msvc).
+#pragma code_page(65001)
+
+1 ICON "@ICON@"
+1 24 "@MANIFEST@"
+
+1 VERSIONINFO
+FILEVERSION     @VERSION_COMMA@
+PRODUCTVERSION  @VERSION_COMMA@
+FILEOS          0x40004
+FILETYPE        0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Rustman"
+      VALUE "FileDescription", "Rustman API client"
+      VALUE "FileVersion", "@VERSION@"
+      VALUE "InternalName", "rustman"
+      VALUE "LegalCopyright", "Rustman contributors"
+      VALUE "OriginalFilename", "Rustman.exe"
+      VALUE "ProductName", "Rustman"
+      VALUE "ProductVersion", "@VERSION@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
