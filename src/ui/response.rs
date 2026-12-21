@@ -1,6 +1,7 @@
 //! Response pane: status line, Body (Pretty/Raw) and Headers.
 
 use crate::app::{Action, RustmanApp};
+use crate::fonts::icon;
 use crate::tabs::{BodyView, RespView};
 use crate::theme::status_color;
 use crate::ui::highlight::{find_matches, json_job, mark_matches, plain_job};
@@ -135,7 +136,7 @@ impl RustmanApp {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .button("📋 Copy")
+                            .button(format!("{} Copy", icon::COPY))
                             .on_hover_text("Copy response body")
                             .clicked()
                         {
@@ -146,12 +147,15 @@ impl RustmanApp {
                             copy = Some(text);
                         }
                         let find_tip = if cfg!(target_os = "macos") {
-                            "Find in response (⌘F)"
+                            format!("Find in response ({}F)", icon::COMMAND)
                         } else {
-                            "Find in response (Ctrl+F)"
+                            "Find in response (Ctrl+F)".to_owned()
                         };
                         if ui
-                            .selectable_label(t.find.open, "🔍 Find")
+                            .selectable_label(
+                                t.find.open,
+                                format!("{} Find", icon::MAGNIFYING_GLASS),
+                            )
                             .on_hover_text(find_tip)
                             .clicked()
                         {

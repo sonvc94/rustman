@@ -1,6 +1,7 @@
 //! Request editor: name/breadcrumb, method + URL + Send, and the sub-tabs.
 
 use crate::app::{Action, RustmanApp};
+use crate::fonts::icon;
 use crate::tabs::{ReqView, RequestTab};
 use crate::theme::{Colors, method_color};
 use crate::ui::widgets::{form_table, kv_table, sub_tabs, var_code_edit, var_edit};
@@ -42,12 +43,16 @@ impl RustmanApp {
                     .desired_width(name_width),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("▾", |ui| {
+                ui.menu_button(icon::CARET_DOWN, |ui| {
                     if ui.button("Save As…").clicked() {
                         actions.push(Action::SaveAs(idx));
                     }
                 });
-                let label = if t.is_dirty() { "💾 Save" } else { "Save" };
+                let label = if t.is_dirty() {
+                    format!("{} Save", icon::FLOPPY_DISK)
+                } else {
+                    "Save".to_owned()
+                };
                 if ui
                     .button(label)
                     .on_hover_text("Save (Ctrl/Cmd+S)")
@@ -71,7 +76,7 @@ impl RustmanApp {
                 .collect::<Vec<_>>()
                 .join(", ");
             ui.label(
-                RichText::new(format!("⚠ Unresolved variable(s): {list} — define them in the active environment or Globals"))
+                RichText::new(format!("{} Unresolved variable(s): {list} — define them in the active environment or Globals", icon::WARNING))
                     .small()
                     .color(c.var_unknown),
             );

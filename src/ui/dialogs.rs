@@ -1,6 +1,7 @@
 //! Modal dialogs: Settings, Import, Save As and confirmations.
 
 use crate::app::{Action, RustmanApp};
+use crate::fonts::icon;
 use crate::theme::{ACCENT_PRESETS, Palette, Settings, ThemeMode, rgb};
 use egui::{Id, Modal, RichText, Ui, Vec2};
 use rustman_core::{Collection, Item};
@@ -135,8 +136,16 @@ impl RustmanApp {
             .show(ui, |ui| {
                 ui.label("Theme");
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.settings.theme, ThemeMode::Light, "☀ Light");
-                    ui.selectable_value(&mut self.settings.theme, ThemeMode::Dark, "🌙 Dark");
+                    ui.selectable_value(
+                        &mut self.settings.theme,
+                        ThemeMode::Light,
+                        format!("{} Light", icon::SUN),
+                    );
+                    ui.selectable_value(
+                        &mut self.settings.theme,
+                        ThemeMode::Dark,
+                        format!("{} Dark", icon::MOON),
+                    );
                 });
                 ui.end_row();
 
@@ -307,7 +316,10 @@ impl RustmanApp {
                 .color(c.text_secondary),
         );
         ui.add_space(8.0);
-        if ui.button("📂 Choose file…").clicked() {
+        if ui
+            .button(format!("{} Choose file…", icon::FOLDER_OPEN))
+            .clicked()
+        {
             self.actions.push(Action::ImportFile);
         }
         ui.add_space(8.0);
@@ -386,7 +398,10 @@ impl RustmanApp {
                             let selected =
                                 collection.as_deref() == Some(col.id.as_str()) && folder.is_none();
                             if ui
-                                .selectable_label(selected, format!("📁 {}", col.name))
+                                .selectable_label(
+                                    selected,
+                                    format!("{} {}", icon::FOLDER, col.name),
+                                )
                                 .clicked()
                             {
                                 *collection = Some(col.id.clone());
@@ -456,7 +471,7 @@ fn folder_choices(
             ui.horizontal(|ui| {
                 ui.add_space(16.0 * depth as f32);
                 if ui
-                    .selectable_label(selected, format!("📁 {}", f.name))
+                    .selectable_label(selected, format!("{} {}", icon::FOLDER, f.name))
                     .clicked()
                 {
                     *collection = Some(col.id.clone());

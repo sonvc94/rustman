@@ -10,6 +10,7 @@ pub mod sidebar;
 pub mod widgets;
 
 use crate::app::{Action, RustmanApp, ToastKind};
+use crate::fonts::icon;
 use crate::tabs::{Tab, TabKind};
 use crate::theme::ThemeMode;
 use egui::{Frame, Margin, RichText, Sense, Stroke, Ui, Vec2};
@@ -85,12 +86,12 @@ impl RustmanApp {
                 self.actions.push(Action::OpenImport);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("⚙").on_hover_text("Settings").clicked() {
+                if ui.button(icon::GEAR).on_hover_text("Settings").clicked() {
                     self.actions.push(Action::OpenSettings);
                 }
                 let (icon, tip) = match self.settings.theme {
-                    ThemeMode::Dark => ("☀", "Switch to light theme"),
-                    ThemeMode::Light => ("🌙", "Switch to dark theme"),
+                    ThemeMode::Dark => (icon::SUN, "Switch to light theme"),
+                    ThemeMode::Light => (icon::MOON, "Switch to dark theme"),
                 };
                 if ui.button(icon).on_hover_text(tip).clicked() {
                     self.actions.push(Action::ToggleTheme);
@@ -177,7 +178,7 @@ impl RustmanApp {
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add(egui::Button::new("👁").frame(false))
+                            .add(egui::Button::new(icon::EYE).frame(false))
                             .on_hover_text("Open the active environment")
                             .clicked()
                         {

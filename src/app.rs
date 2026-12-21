@@ -166,6 +166,7 @@ impl RustmanApp {
     }
 
     pub fn with_store(ctx: &egui::Context, store: Store) -> Self {
+        crate::fonts::install(ctx);
         let ws = Workspace::load(&store);
         let settings: Settings = store.load_or_default(SETTINGS_FILE);
         let session: Session = store.load_or_default(SESSION_FILE);

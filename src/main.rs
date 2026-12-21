@@ -4,6 +4,7 @@
 
 mod app;
 mod automation;
+mod fonts;
 mod perf;
 mod tabs;
 mod theme;

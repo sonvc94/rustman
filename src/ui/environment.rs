@@ -1,6 +1,7 @@
 //! Environment / Globals editor tab.
 
 use crate::app::{Action, RustmanApp};
+use crate::fonts::icon;
 use crate::ui::widgets::kv_table;
 use egui::{Frame, Margin, RichText, Ui};
 use rustman_core::VarContext;
@@ -34,7 +35,7 @@ impl RustmanApp {
                     if let Some(id) = &env {
                         let is_active = active.as_deref() == Some(id.as_str());
                         if is_active {
-                            ui.label(RichText::new("✔ Active").color(c.success));
+                            ui.label(RichText::new(format!("{} Active", icon::CHECK)).color(c.success));
                         } else if ui.button("Set active").clicked() {
                             actions.push(Action::SetActiveEnvironment(Some(id.clone())));
                         }

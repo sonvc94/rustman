@@ -2,6 +2,7 @@
 //! k6-style end-of-run summary.
 
 use crate::app::{Action, RustmanApp};
+use crate::fonts::icon;
 use crate::perf::{
     CHECK_KINDS, PerfConfig, ProfileKind, ResultView, check_kind_index, flatten_items,
 };
@@ -214,7 +215,9 @@ impl RustmanApp {
                             for (depth, item) in flatten_items(&col.items) {
                                 let indent = "    ".repeat(depth);
                                 let text = match item {
-                                    Item::Folder(f) => format!("{indent}📁 {}", f.name),
+                                    Item::Folder(f) => {
+                                        format!("{indent}{} {}", icon::FOLDER, f.name)
+                                    }
                                     Item::Request(r) => format!(
                                         "{indent}{} {}",
                                         widgets::method_short(r.method),
@@ -364,7 +367,11 @@ impl RustmanApp {
                                 .range(0..=5000)
                                 .speed(0.2),
                         );
-                        if ui.small_button("🗑").on_hover_text("Remove stage").clicked() {
+                        if ui
+                            .small_button(icon::TRASH)
+                            .on_hover_text("Remove stage")
+                            .clicked()
+                        {
                             remove = Some(n);
                         }
                         ui.end_row();
@@ -494,7 +501,7 @@ impl RustmanApp {
             pill(ui, &label.to_uppercase(), status_color(label, &c));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if live.is_none() {
-                    ui.menu_button("Export ▾", |ui| {
+                    ui.menu_button(format!("Export {}", icon::CARET_DOWN), |ui| {
                         if ui
                             .button("HTML report…")
                             .on_hover_text("Save a self-contained HTML report")
@@ -559,10 +566,14 @@ impl RustmanApp {
             );
             ui.label(RichText::new(text).small().color(c.text_secondary));
         } else if let Some(e) = &s.error {
-            ui.label(RichText::new(format!("⚠ {e}")).color(c.error));
+            ui.label(RichText::new(format!("{} {e}", icon::WARNING)).color(c.error));
         }
         for w in &s.warnings {
-            ui.label(RichText::new(format!("⚠ {w}")).small().color(c.warning));
+            ui.label(
+                RichText::new(format!("{} {w}", icon::WARNING))
+                    .small()
+                    .color(c.warning),
+            );
         }
         ui.add_space(6.0);
         metric_cards(ui, &s, live.map(|l| l.0), &c);
@@ -732,7 +743,11 @@ fn checks_section(
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button("🗑").on_hover_text("Remove check").clicked() {
+                        if ui
+                            .small_button(icon::TRASH)
+                            .on_hover_text("Remove check")
+                            .clicked()
+                        {
                             remove = Some(n);
                         }
                     });
@@ -805,7 +820,7 @@ fn thresholds_section(ui: &mut Ui, thresholds: &mut Vec<Threshold>, c: &Colors) 
             ui.label(RichText::new(t.metric.unit()).color(c.text_secondary));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .small_button("🗑")
+                    .small_button(icon::TRASH)
                     .on_hover_text("Remove threshold")
                     .clicked()
                 {
@@ -829,7 +844,7 @@ fn thresholds_section(ui: &mut Ui, thresholds: &mut Vec<Threshold>, c: &Colors) 
 fn empty_state(ui: &mut Ui, c: &Colors) {
     ui.vertical_centered(|ui| {
         ui.add_space((ui.available_height() * 0.28).max(20.0));
-        ui.label(RichText::new("📈").size(42.0).color(c.text_secondary));
+        ui.label(RichText::new(icon::CHART_LINE_UP).size(42.0).color(c.text_secondary));
         ui.add_space(8.0);
         ui.label(RichText::new("Run a performance test").strong().size(17.0).color(c.text));
         ui.add_space(4.0);

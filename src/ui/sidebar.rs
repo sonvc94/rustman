@@ -1,6 +1,7 @@
 //! Left sidebar: Collections tree, Environments list and History.
 
 use crate::app::{Action, RenameTarget, RustmanApp};
+use crate::fonts::icon;
 use crate::tabs::{SidebarSection, TabKind};
 use crate::ui::widgets::method_label;
 use egui::{Frame, Margin, RichText, Sense, Stroke, Ui, Vec2};
@@ -20,10 +21,18 @@ impl RustmanApp {
                     ui.set_min_height(ui.available_height());
                     ui.vertical_centered(|ui| {
                         for (section, icon, label) in [
-                            (SidebarSection::Collections, "📁", "Collections"),
-                            (SidebarSection::Environments, "🌐", "Environments"),
-                            (SidebarSection::History, "🕘", "History"),
-                            (SidebarSection::Performance, "📈", "Performance"),
+                            (SidebarSection::Collections, icon::FOLDER, "Collections"),
+                            (SidebarSection::Environments, icon::GLOBE, "Environments"),
+                            (
+                                SidebarSection::History,
+                                icon::CLOCK_COUNTER_CLOCKWISE,
+                                "History",
+                            ),
+                            (
+                                SidebarSection::Performance,
+                                icon::CHART_LINE_UP,
+                                "Performance",
+                            ),
                         ] {
                             self.section_button(ui, section, icon, label);
                             ui.add_space(4.0);
@@ -120,7 +129,7 @@ impl RustmanApp {
         });
         ui.add(
             egui::TextEdit::singleline(&mut self.sidebar_filter)
-                .hint_text("🔍 Filter")
+                .hint_text(format!("{} Filter", icon::MAGNIFYING_GLASS))
                 .desired_width(f32::INFINITY),
         );
         ui.add_space(4.0);
@@ -208,7 +217,7 @@ impl RustmanApp {
                     }
                     resp.context_menu(|ui| self.collection_menu(ui, col));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.menu_button("⋯", |ui| self.collection_menu(ui, col));
+                        ui.menu_button(icon::DOTS_THREE, |ui| self.collection_menu(ui, col));
                     });
                 }
             })
@@ -354,7 +363,7 @@ impl RustmanApp {
                 }
                 state
                     .show_header(ui, |ui| {
-                        ui.label(RichText::new("📁").color(c.text_secondary));
+                        ui.label(RichText::new(icon::FOLDER).color(c.text_secondary));
                         if !self.rename_field(ui, &target) {
                             let resp = ui.add(
                                 egui::Label::new(RichText::new(&f.name).color(c.text))
@@ -370,7 +379,7 @@ impl RustmanApp {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    ui.menu_button("⋯", |ui| {
+                                    ui.menu_button(icon::DOTS_THREE, |ui| {
                                         self.item_menu(ui, collection_id, item)
                                     });
                                 },
@@ -458,7 +467,7 @@ impl RustmanApp {
             egui::Button::selectable(
                 active_tab_env == Some(None),
                 (
-                    RichText::new("🌐  Globals").color(c.text),
+                    RichText::new(format!("{}  Globals", icon::GLOBE)).color(c.text),
                     egui::Atom::grow(),
                 ),
             )
@@ -503,7 +512,7 @@ impl RustmanApp {
                     let target = RenameTarget::Environment(id.clone());
                     ui.horizontal(|ui| {
                         let is_active = self.ws.envs.active.as_deref() == Some(id.as_str());
-                        let mark = if is_active { "✔" } else { " " };
+                        let mark = if is_active { icon::CHECK } else { " " };
                         if ui
                             .add(
                                 egui::Button::new(RichText::new(mark).color(c.success))
@@ -528,7 +537,7 @@ impl RustmanApp {
                             return;
                         }
                         let selected = active_tab_env.as_ref() == Some(&Some(id.clone()));
-                        // Leave exactly the "⋯" button's width; asking for more
+                        // Leave exactly the "…" menu button's width; asking for more
                         // made the panel grow a little every frame.
                         let menu_w = ui.spacing().interact_size.y
                             + 2.0 * ui.spacing().button_padding.x
@@ -581,7 +590,7 @@ impl RustmanApp {
                             }
                         };
                         resp.context_menu(|ui| menu(self, ui));
-                        ui.menu_button("⋯", |ui| menu(self, ui));
+                        ui.menu_button(icon::DOTS_THREE, |ui| menu(self, ui));
                     });
                 }
             });
@@ -601,7 +610,7 @@ impl RustmanApp {
         });
         ui.add(
             egui::TextEdit::singleline(&mut self.sidebar_filter)
-                .hint_text("🔍 Filter")
+                .hint_text(format!("{} Filter", icon::MAGNIFYING_GLASS))
                 .desired_width(f32::INFINITY),
         );
         ui.add_space(4.0);
