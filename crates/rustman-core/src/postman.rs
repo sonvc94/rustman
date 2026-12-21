@@ -11,7 +11,7 @@ pub const SCHEMA_V21: &str = "https://schema.getpostman.com/json/collection/v2.1
 pub enum ImportError {
     #[error("Not valid JSON: {0}")]
     Json(String),
-    #[error("Not a Postman collection: {0}")]
+    #[error("Not a Postman file: {0}")]
     Format(String),
 }
 
@@ -311,6 +311,97 @@ pub fn export_value(c: &Collection) -> Value {
     root
 }
 
+// ---------------------------------------------------------------- environments
+
+/// Whether a Postman variables file holds an environment or the globals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VariableScope {
+    Environment,
+    Globals,
+}
+
+/// A parsed Postman environment or globals export.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportedVariables {
+    pub scope: VariableScope,
+    /// The environment as it was exported (for globals: the file's name).
+    pub environment: Environment,
+}
+
+/// True when `v` looks like a Postman environment/globals file rather than
+/// a collection.
+pub fn is_variables_file(v: &Value) -> bool {
+    v.get("values").is_some_and(Value::is_array) && v.get("info").is_none() && v.get("item").is_none()
+}
+
+/// Parses a Postman environment (`*.postman_environment.json`) or globals
+/// (`*.postman_globals.json`) export.
+pub fn import_environment(json_text: &str) -> Result<ImportedVariables, ImportError> {
+    let v: Value = serde_json::from_str(json_text).map_err(|e| ImportError::Json(e.to_string()))?;
+    if !is_variables_file(&v) {
+        return Err(ImportError::Format("missing \"values\" array of an environment".into()));
+    }
+    let scope = match v.get("_postman_variable_scope").and_then(Value::as_str) {
+        Some("globals") => VariableScope::Globals,
+        _ => VariableScope::Environment,
+    };
+    let default_name = match scope {
+        VariableScope::Globals => "Globals",
+        VariableScope::Environment => "Imported Environment",
+    };
+    let mut environment = Environment::new(v.get("name").and_then(Value::as_str).unwrap_or(default_name));
+    if let Some(id) = v.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+        environment.id = id.to_string();
+    }
+    environment.variables = v["values"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|e| KeyValue {
+            key: str_of(e.get("key")),
+            value: str_of(e.get("value")),
+            enabled: e.get("enabled").and_then(Value::as_bool).unwrap_or(true)
+                && !e.get("disabled").and_then(Value::as_bool).unwrap_or(false),
+            description: description(e.get("description")),
+        })
+        .filter(|kv| !kv.key.is_empty() || !kv.value.is_empty())
+        .collect();
+    Ok(ImportedVariables { scope, environment })
+}
+
+fn variables_value(id: &str, name: &str, vars: &[KeyValue], scope: &str) -> Value {
+    json!({
+        "id": id,
+        "name": name,
+        "values": vars
+            .iter()
+            .filter(|kv| !kv.is_blank())
+            .map(|kv| {
+                let mut o = json!({ "key": kv.key, "value": kv.value, "type": "default", "enabled": kv.enabled });
+                if !kv.description.is_empty() {
+                    o["description"] = json!(kv.description);
+                }
+                o
+            })
+            .collect::<Vec<_>>(),
+        "_postman_variable_scope": scope,
+        "_postman_exported_at": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        "_postman_exported_using": concat!("Rustman/", env!("CARGO_PKG_VERSION")),
+    })
+}
+
+/// Exports an environment in Postman's environment format.
+pub fn export_environment(env: &Environment) -> String {
+    let v = variables_value(&env.id, &env.name, &env.variables, "environment");
+    serde_json::to_string_pretty(&v).expect("JSON values always serialize")
+}
+
+/// Exports global variables in Postman's globals format.
+pub fn export_globals(globals: &[KeyValue]) -> String {
+    let v = variables_value(&new_id(), "Globals", globals, "globals");
+    serde_json::to_string_pretty(&v).expect("JSON values always serialize")
+}
+
 fn kv_json(kv: &KeyValue, with_type: bool) -> Value {
     let mut o = json!({ "key": kv.key, "value": kv.value });
     if with_type {
@@ -591,5 +682,66 @@ mod tests {
     fn rejects_non_collections() {
         assert!(matches!(import_collection("{}"), Err(ImportError::Format(_))));
         assert!(matches!(import_collection("nope"), Err(ImportError::Json(_))));
+    }
+
+    #[test]
+    fn imports_postman_environment_and_globals_files() {
+        // Shape of a file exported by Postman (Environments → Export).
+        let env = r#"{
+            "id": "5f0c1e2a-1111-4c3b-9d7e-000000000001",
+            "name": "Staging",
+            "values": [
+                {"key": "baseUrl", "value": "https://staging.example.com", "type": "default", "enabled": true},
+                {"key": "token", "value": "s3cret", "type": "secret", "enabled": true},
+                {"key": "old", "value": "x", "type": "default", "enabled": false}
+            ],
+            "_postman_variable_scope": "environment",
+            "_postman_exported_at": "2024-05-02T08:00:00.000Z",
+            "_postman_exported_using": "Postman/11.0.0"
+        }"#;
+        let imp = import_environment(env).unwrap();
+        assert_eq!(imp.scope, VariableScope::Environment);
+        assert_eq!(imp.environment.name, "Staging");
+        assert_eq!(imp.environment.id, "5f0c1e2a-1111-4c3b-9d7e-000000000001");
+        assert_eq!(imp.environment.variables.len(), 3);
+        assert_eq!(imp.environment.variables[1], KeyValue::new("token", "s3cret"));
+        assert!(!imp.environment.variables[2].enabled);
+
+        let globals = r#"{"id":"g","name":"My Workspace Globals","values":[{"key":"g","value":"1","enabled":true}],"_postman_variable_scope":"globals"}"#;
+        let imp = import_environment(globals).unwrap();
+        assert_eq!(imp.scope, VariableScope::Globals);
+        assert_eq!(imp.environment.variables, vec![KeyValue::new("g", "1")]);
+
+        assert!(import_environment(&export_collection(&sample())).is_err());
+        assert!(import_environment("nope").is_err());
+        assert!(is_variables_file(&serde_json::from_str(env).unwrap()));
+    }
+
+    #[test]
+    fn environment_and_globals_round_trip() {
+        let mut env = Environment::new("Dev");
+        env.variables = vec![
+            KeyValue::new("host", "localhost:8080"),
+            KeyValue::new("secret", "a\"b{{x}}"),
+            KeyValue::new("off", "1").disabled(),
+            KeyValue::new("", ""),
+        ];
+        env.variables[0].description = "API host".into();
+        let json = export_environment(&env);
+        let v: Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["_postman_variable_scope"], "environment");
+        assert_eq!(v["values"][2]["enabled"], false);
+        assert_eq!(v["values"].as_array().unwrap().len(), 3, "blank rows are dropped");
+        let back = import_environment(&json).unwrap();
+        assert_eq!(back.scope, VariableScope::Environment);
+        assert_eq!(back.environment.id, env.id);
+        assert_eq!(back.environment.name, env.name);
+        assert_eq!(back.environment.variables, env.variables[..3]);
+
+        let globals = vec![KeyValue::new("g", "1"), KeyValue::new("h", "2").disabled()];
+        let json = export_globals(&globals);
+        let back = import_environment(&json).unwrap();
+        assert_eq!(back.scope, VariableScope::Globals);
+        assert_eq!(back.environment.variables, globals);
     }
 }

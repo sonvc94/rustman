@@ -160,3 +160,68 @@ async fn timeout_cancel_and_errors() {
     let err = engine().send(&missing, &vars).await.unwrap_err();
     assert!(matches!(err, HttpError::File { .. }));
 }
+
+mod common;
+
+#[tokio::test]
+async fn request_settings_apply_timeout_redirects_and_ssl() {
+    let server = TestServer::start().await.unwrap();
+    let vars = VarContext::new();
+    let with = |s: RequestSettings| HttpEngine::new(&s.engine_options()).unwrap();
+    let get = |path: &str| Request::new(Method::Get, server.url(path));
+
+    // Older settings files without the section load as the defaults.
+    let defaults: RequestSettings = serde_json::from_str("{}").unwrap();
+    assert_eq!(defaults, RequestSettings::default());
+    assert!(defaults.verify_ssl && defaults.follow_redirects && defaults.timeout_ms == 0);
+    assert_eq!(defaults.engine_options(), EngineOptions::default());
+
+    // Timeout.
+    let quick = with(RequestSettings { timeout_ms: 150, ..Default::default() });
+    assert_eq!(quick.send(&get("/slow"), &vars).await.unwrap_err(), HttpError::Timeout);
+    let resp = with(RequestSettings { timeout_ms: 2_000, ..Default::default() })
+        .send(&get("/delay/50"), &vars)
+        .await
+        .unwrap();
+    assert_eq!(resp.status, 200);
+
+    // Redirects: off returns the 302, a limit of 0 refuses to follow, on follows.
+    let off = with(RequestSettings { follow_redirects: false, ..Default::default() });
+    assert_eq!(off.send(&get("/redirect"), &vars).await.unwrap().status, 302);
+    let none = with(RequestSettings { max_redirects: 0, ..Default::default() });
+    assert!(none.send(&get("/redirect"), &vars).await.is_err());
+    let on = with(RequestSettings::default());
+    let resp = on.send(&get("/redirect"), &vars).await.unwrap();
+    assert_eq!((resp.status, resp.url.ends_with("/echo/redirected")), (200, true));
+
+    // SSL verification against a self-signed certificate.
+    let tls = common::TlsServer::start();
+    let https = Request::new(Method::Get, tls.url());
+    let err = on.send(&https, &vars).await.unwrap_err();
+    assert!(matches!(err, HttpError::Connect(_) | HttpError::Other(_)), "{err:?}");
+    let insecure = with(RequestSettings { verify_ssl: false, ..Default::default() });
+    let resp = insecure.send(&https, &vars).await.unwrap();
+    assert_eq!((resp.status, resp.body_text().as_str()), (200, "secure"));
+}
+
+#[tokio::test]
+async fn dynamic_variables_are_fresh_per_send() {
+    let server = TestServer::start().await.unwrap();
+    let vars = VarContext::new().with_scope(&[KeyValue::new("id", "{{$guid}}")]);
+    let mut req = Request::new(Method::Post, server.url("/echo?id={{id}}&n={{$randomInt}}"));
+    req.headers.push(KeyValue::new("X-Ts", "{{$timestamp}}"));
+    req.body = Body::raw(RawLanguage::Json, "{\"email\":\"{{$randomEmail}}\",\"at\":\"{{$isoTimestamp}}\",\"u\":\"{{$randomUUID}}\"}");
+    let prepared = prepare(&req, &vars);
+    assert!(prepared.dynamic && prepared.unresolved.is_empty());
+    assert!(!prepare(&Request::new(Method::Get, server.url("/echo")), &vars).dynamic);
+
+    let eng = engine();
+    let a = echo(&eng.send(&req, &vars).await.unwrap());
+    let b = echo(&eng.send(&req, &vars).await.unwrap());
+    assert_ne!(a["path"], b["path"], "a new {{$guid}} per send");
+    assert!(a["headers"]["x-ts"].as_str().unwrap().parse::<i64>().is_ok());
+    let body: Value = serde_json::from_str(a["body"].as_str().unwrap()).unwrap();
+    assert!(body["email"].as_str().unwrap().contains('@'));
+    assert!(!a["body"].as_str().unwrap().contains("{{"));
+    assert_ne!(a["body"], b["body"]);
+}

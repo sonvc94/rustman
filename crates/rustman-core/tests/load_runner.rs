@@ -271,3 +271,53 @@ fn cli_exits_by_threshold_result() {
     assert_eq!(cli::main(&["missing.json".to_string()]), 1);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+mod common;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn dynamic_variables_are_fresh_per_iteration() {
+    let server = TestServer::start().await.unwrap();
+    let s = run_test(
+        scenario(&[server.url("/echo?id={{$guid}}&n={{$randomInt}}")]),
+        options(LoadProfile::Iterations { vus: 2, iterations: 8 }),
+    )
+    .await;
+    assert!(s.error.is_none() && s.warnings.is_empty(), "{:?} {:?}", s.error, s.warnings);
+    assert_eq!(s.requests, 8);
+    let paths = server.seen_paths();
+    assert_eq!(paths.len(), 8);
+    let unique: std::collections::BTreeSet<&String> = paths.iter().collect();
+    assert_eq!(unique.len(), 8, "{paths:?}");
+    assert!(paths.iter().all(|p| !p.contains("%7B%7B") && !p.contains("{{")), "{paths:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn load_run_applies_request_settings() {
+    let tls = common::TlsServer::start();
+    let mut o = options(LoadProfile::Iterations { vus: 1, iterations: 3 });
+    o.checks = vec![all(Check::StatusEquals { status: 200 })];
+    let run_with = |settings: RequestSettings| {
+        let test = LoadTest {
+            scenario: scenario(&[tls.url()]),
+            options: o.clone(),
+            vars: VarContext::new(),
+            engine: settings.engine_options(),
+        };
+        run(test, RunControl::new())
+    };
+    let strict = run_with(RequestSettings::default()).await;
+    assert_eq!((strict.requests, strict.failed), (3, 3), "self-signed certificate rejected");
+    let insecure = run_with(RequestSettings { verify_ssl: false, ..Default::default() }).await;
+    assert_eq!((insecure.requests, insecure.failed, insecure.checks_passed), (3, 0, 3));
+
+    // Redirect settings reach the VUs too.
+    let server = TestServer::start().await.unwrap();
+    let test = LoadTest {
+        scenario: scenario(&[server.url("/redirect")]),
+        options: o.clone(),
+        vars: VarContext::new(),
+        engine: RequestSettings { follow_redirects: false, ..Default::default() }.engine_options(),
+    };
+    let s = run(test, RunControl::new()).await;
+    assert_eq!(s.steps[0].statuses, vec![(302, 3)]);
+}

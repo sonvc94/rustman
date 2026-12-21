@@ -5,6 +5,7 @@
 //! a load-test runner) can reuse the same request model and engine.
 
 pub mod curl;
+pub mod dynamic;
 pub mod http;
 pub mod load;
 pub mod model;
@@ -14,6 +15,6 @@ pub mod test_server;
 pub mod urlparams;
 pub mod vars;
 
-pub use http::{EngineOptions, HttpEngine, HttpError, PreparedRequest, Response, prepare};
+pub use http::{EngineOptions, HttpEngine, HttpError, PreparedRequest, RequestSettings, Response, prepare};
 pub use model::*;
 pub use vars::VarContext;

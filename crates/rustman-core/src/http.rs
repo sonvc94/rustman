@@ -53,6 +53,9 @@ pub struct PreparedRequest {
     pub body: PreparedBody,
     /// Variables referenced by the request that no scope defines.
     pub unresolved: Vec<String>,
+    /// A dynamic variable (`{{$guid}}` …) was used: prepare again for every
+    /// send to get fresh values.
+    pub dynamic: bool,
 }
 
 impl PreparedRequest {
@@ -81,9 +84,11 @@ pub fn normalize_url(url: &str) -> String {
 /// Resolves variables and builds the final URL, headers and body.
 pub fn prepare(req: &Request, vars: &VarContext) -> PreparedRequest {
     let mut unresolved = BTreeSet::new();
+    let mut dynamic = false;
     let mut r = |s: &str| {
         let res = vars.resolve(s);
         unresolved.extend(res.unresolved);
+        dynamic |= res.dynamic;
         res.text
     };
 
@@ -198,6 +203,7 @@ pub fn prepare(req: &Request, vars: &VarContext) -> PreparedRequest {
         headers,
         body,
         unresolved: unresolved.into_iter().collect(),
+        dynamic,
     }
 }
 
@@ -219,6 +225,42 @@ impl Default for EngineOptions {
             follow_redirects: true,
             max_redirects: 10,
             verify_tls: true,
+        }
+    }
+}
+
+/// User-facing request settings (the Settings dialog), persisted as JSON
+/// and turned into [`EngineOptions`] for single sends and load runs.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct RequestSettings {
+    /// Verify TLS certificates (off accepts self-signed and expired ones).
+    pub verify_ssl: bool,
+    /// Request timeout in milliseconds; 0 waits until cancelled.
+    pub timeout_ms: u64,
+    pub follow_redirects: bool,
+    pub max_redirects: usize,
+}
+
+impl Default for RequestSettings {
+    fn default() -> Self {
+        let e = EngineOptions::default();
+        Self {
+            verify_ssl: e.verify_tls,
+            timeout_ms: 0,
+            follow_redirects: e.follow_redirects,
+            max_redirects: e.max_redirects,
+        }
+    }
+}
+
+impl RequestSettings {
+    pub fn engine_options(&self) -> EngineOptions {
+        EngineOptions {
+            timeout: (self.timeout_ms > 0).then(|| Duration::from_millis(self.timeout_ms)),
+            follow_redirects: self.follow_redirects,
+            max_redirects: self.max_redirects,
+            verify_tls: self.verify_ssl,
         }
     }
 }

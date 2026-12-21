@@ -5,7 +5,7 @@ use super::config::{Check, LoadOptions, LoadProfile, Scenario};
 use super::metrics::{Metrics, StepMetrics};
 use super::summary::{LoadSummary, RunMeta};
 use crate::http::{EngineOptions, HttpEngine, PreparedBody, PreparedPart, PreparedRequest, prepare};
-use crate::model::new_id;
+use crate::model::{Request, new_id};
 use crate::vars::VarContext;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -129,12 +129,16 @@ impl RunControl {
 
 struct Step {
     prepared: PreparedRequest,
+    /// Set when the request uses dynamic variables: it is prepared again
+    /// for every iteration so each one gets fresh values.
+    fresh: Option<Request>,
     checks: Vec<Check>,
     sent: u64,
 }
 
 struct Shared {
     steps: Vec<Step>,
+    vars: VarContext,
     engine: HttpEngine,
     ctl: RunControl,
     target: AtomicU32,
@@ -198,7 +202,8 @@ async fn vu(id: u32, sh: Arc<Shared>, mut ending: watch::Receiver<bool>) {
         }
         let it_start = Instant::now();
         for (i, step) in sh.steps.iter().enumerate() {
-            let res = sh.engine.execute(&step.prepared).await;
+            let fresh = step.fresh.as_ref().map(|r| prepare(r, &sh.vars));
+            let res = sh.engine.execute(fresh.as_ref().unwrap_or(&step.prepared)).await;
             let checks: Vec<bool> = step.checks.iter().map(|c| c.evaluate(&res)).collect();
             sh.ctl.with_metrics(|m| m.record(i, step.sent, &res, &checks));
         }
@@ -275,6 +280,7 @@ pub async fn run(test: LoadTest, ctl: RunControl) -> LoadSummary {
             ));
             Step {
                 sent: wire_size(&prepared),
+                fresh: prepared.dynamic.then(|| r.clone()),
                 prepared,
                 checks,
             }
@@ -294,6 +300,7 @@ pub async fn run(test: LoadTest, ctl: RunControl) -> LoadSummary {
     let profile = options.profile.clone();
     let shared = Arc::new(Shared {
         steps,
+        vars,
         engine,
         ctl: ctl.clone(),
         target: AtomicU32::new(0),

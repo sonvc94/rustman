@@ -10,6 +10,7 @@
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -19,6 +20,7 @@ use tokio::net::{TcpListener, TcpStream};
 pub struct TestServer {
     pub addr: SocketAddr,
     task: tokio::task::JoinHandle<()>,
+    seen: Arc<Mutex<Vec<String>>>,
 }
 
 impl TestServer {
@@ -26,14 +28,22 @@ impl TestServer {
     pub async fn start() -> std::io::Result<Self> {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let addr = listener.local_addr()?;
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
         let task = tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
+                let log = log.clone();
                 tokio::spawn(async move {
-                    let _ = handle(stream).await;
+                    let _ = handle(stream, log).await;
                 });
             }
         });
-        Ok(Self { addr, task })
+        Ok(Self { addr, task, seen })
+    }
+
+    /// Request targets (path and query) received so far, in arrival order.
+    pub fn seen_paths(&self) -> Vec<String> {
+        self.seen.lock().map(|g| g.clone()).unwrap_or_default()
     }
 
     pub fn url(&self, path: &str) -> String {
@@ -141,10 +151,13 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
     hay.windows(needle.len()).position(|w| w == needle)
 }
 
-async fn handle(mut stream: TcpStream) -> std::io::Result<()> {
+async fn handle(mut stream: TcpStream, log: Arc<Mutex<Vec<String>>>) -> std::io::Result<()> {
     let Some(req) = read_request(&mut stream).await? else {
         return Ok(());
     };
+    if let Ok(mut g) = log.lock() {
+        g.push(req.path.clone());
+    }
     let (status, reason, ctype, body, extra): (u16, &str, &str, Vec<u8>, String) = if req.path.starts_with("/echo") {
         let v = serde_json::json!({
             "method": req.method,

@@ -47,6 +47,9 @@ pub struct Resolved {
     pub text: String,
     /// Variable names that had no value (left as `{{name}}` in `text`).
     pub unresolved: Vec<String>,
+    /// True when a dynamic variable (`{{$guid}}` …) produced part of `text`,
+    /// so resolving again gives a different result.
+    pub dynamic: bool,
 }
 
 /// Ordered variable scopes; earlier scopes win (e.g. environment, then
@@ -83,17 +86,20 @@ impl VarContext {
             .map(|v| v.value.as_str())
     }
 
+    /// True when a scope defines `name` or it is a dynamic variable.
     pub fn is_defined(&self, name: &str) -> bool {
-        self.lookup(name).is_some()
+        self.lookup(name).is_some() || crate::dynamic::is_dynamic(name)
     }
 
     /// Substitutes every known variable; unknown ones stay verbatim.
     pub fn resolve(&self, input: &str) -> Resolved {
         let mut unresolved = BTreeSet::new();
-        let text = self.resolve_depth(input, 0, &mut unresolved);
+        let mut dynamic = false;
+        let text = self.resolve_depth(input, 0, &mut unresolved, &mut dynamic);
         Resolved {
             text,
             unresolved: unresolved.into_iter().collect(),
+            dynamic,
         }
     }
 
@@ -102,7 +108,7 @@ impl VarContext {
         self.resolve(input).text
     }
 
-    fn resolve_depth(&self, input: &str, depth: usize, unresolved: &mut BTreeSet<String>) -> String {
+    fn resolve_depth(&self, input: &str, depth: usize, unresolved: &mut BTreeSet<String>, dynamic: &mut bool) -> String {
         let refs = find_vars(input);
         if refs.is_empty() {
             return input.to_string();
@@ -113,13 +119,19 @@ impl VarContext {
             out.push_str(&input[last..r.range.start]);
             match self.lookup(&r.name) {
                 Some(v) if depth < MAX_DEPTH => {
-                    out.push_str(&self.resolve_depth(v, depth + 1, unresolved))
+                    out.push_str(&self.resolve_depth(v, depth + 1, unresolved, dynamic))
                 }
                 Some(v) => out.push_str(v),
-                None => {
-                    unresolved.insert(r.name.clone());
-                    out.push_str(&input[r.range.clone()]);
-                }
+                None => match crate::dynamic::generate(&r.name) {
+                    Some(v) => {
+                        *dynamic = true;
+                        out.push_str(&v);
+                    }
+                    None => {
+                        unresolved.insert(r.name.clone());
+                        out.push_str(&input[r.range.clone()]);
+                    }
+                },
             }
             last = r.range.end;
         }
@@ -178,6 +190,34 @@ mod tests {
     fn self_reference_terminates() {
         let r = ctx().resolve("{{loop}}");
         assert_eq!(r.text, "{{loop}}");
+    }
+
+    #[test]
+    fn dynamic_variables_resolve_fresh_each_time() {
+        let c = ctx().with_scope(&[KeyValue::new("id", "{{$guid}}")]);
+        let input = "{{$guid}}|{{$randomUUID}}|{{$timestamp}}|{{$isoTimestamp}}|{{$randomInt}}|{{$randomEmail}}|{{id}}";
+        let a = c.resolve(input);
+        let b = c.resolve(input);
+        assert!(a.unresolved.is_empty() && a.dynamic, "{a:?}");
+        let parts: Vec<&str> = a.text.split('|').collect();
+        assert_eq!(parts.len(), 7);
+        for uuid in [parts[0], parts[1], parts[6]] {
+            assert!(uuid::Uuid::parse_str(uuid).is_ok_and(|u| u.get_version_num() == 4), "{uuid}");
+        }
+        let ts: i64 = parts[2].parse().unwrap();
+        assert!((ts - chrono::Utc::now().timestamp()).abs() < 5);
+        assert!(chrono::DateTime::parse_from_rfc3339(parts[3]).is_ok() && parts[3].ends_with('Z'), "{}", parts[3]);
+        assert!(parts[4].parse::<u32>().is_ok_and(|n| n <= 1000));
+        let (user, domain) = parts[5].split_once('@').unwrap();
+        assert!(!user.is_empty() && domain.contains('.'));
+        // Fresh per resolution: the UUIDs differ between calls.
+        assert_ne!(a.text.split('|').next(), b.text.split('|').next());
+        assert!(c.is_defined("$guid") && !c.is_defined("$nope"));
+        // A defined variable of the same name wins; unknown $names stay unresolved.
+        let o = VarContext::new().with_scope(&[KeyValue::new("$guid", "fixed")]).resolve("{{$guid}} {{$nope}}");
+        assert_eq!(o.text, "fixed {{$nope}}");
+        assert_eq!(o.unresolved, vec!["$nope".to_string()]);
+        assert!(!o.dynamic);
     }
 
     #[test]
