@@ -118,6 +118,7 @@ mod tests {
         icon::CHART_LINE_UP,
         icon::CHECK,
         icon::CLOCK_COUNTER_CLOCKWISE,
+        icon::COMMAND,
         icon::COPY,
         icon::DOTS_THREE,
         icon::EYE,
