@@ -5,7 +5,8 @@ use crate::app::{RustmanApp, ToastKind};
 use crate::tabs::{SidebarSection, Tab, TabKind};
 use rustman_core::Item;
 use rustman_core::load::{
-    Check, CheckRule, LOAD_RUNS_LIMIT, LoadOptions, LoadProfile, LoadSummary, LoadTest, RunControl, Scenario, Stage, Threshold, run,
+    Check, CheckRule, LOAD_RUNS_LIMIT, LoadOptions, LoadProfile, LoadSummary, LoadTest, RunControl,
+    Scenario, Stage, Threshold, run,
 };
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
@@ -22,7 +23,11 @@ pub enum ProfileKind {
 }
 
 impl ProfileKind {
-    pub const ALL: [ProfileKind; 3] = [ProfileKind::Constant, ProfileKind::Iterations, ProfileKind::Ramping];
+    pub const ALL: [ProfileKind; 3] = [
+        ProfileKind::Constant,
+        ProfileKind::Iterations,
+        ProfileKind::Ramping,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -34,9 +39,15 @@ impl ProfileKind {
 
     pub fn hint(self) -> &'static str {
         match self {
-            ProfileKind::Constant => "A fixed number of virtual users loop over the scenario for the test duration.",
-            ProfileKind::Iterations => "Virtual users share a fixed number of scenario iterations, then the test ends.",
-            ProfileKind::Ramping => "Virtual users ramp linearly to each stage target over the stage duration.",
+            ProfileKind::Constant => {
+                "A fixed number of virtual users loop over the scenario for the test duration."
+            }
+            ProfileKind::Iterations => {
+                "Virtual users share a fixed number of scenario iterations, then the test ends."
+            }
+            ProfileKind::Ramping => {
+                "Virtual users ramp linearly to each stage target over the stage duration."
+            }
         }
     }
 }
@@ -162,9 +173,16 @@ pub type CheckKind = (&'static str, fn() -> Check);
 /// The kinds of check offered in the editor, with a fresh default each.
 pub const CHECK_KINDS: [CheckKind; 4] = [
     ("Status equals", || Check::StatusEquals { status: 200 }),
-    ("Status in range", || Check::StatusInRange { min: 200, max: 299 }),
-    ("Body contains", || Check::BodyContains { text: String::new() }),
-    ("Response time below", || Check::ResponseTimeBelow { ms: 500 }),
+    ("Status in range", || Check::StatusInRange {
+        min: 200,
+        max: 299,
+    }),
+    ("Body contains", || Check::BodyContains {
+        text: String::new(),
+    }),
+    ("Response time below", || Check::ResponseTimeBelow {
+        ms: 500,
+    }),
 ];
 
 pub fn check_kind_index(c: &Check) -> usize {
@@ -247,10 +265,15 @@ impl RustmanApp {
     /// Opens a Performance tab for a collection, folder or request, reusing
     /// an idle tab with the same target.
     pub fn open_performance(&mut self, collection_id: Option<String>, item_id: Option<String>) {
-        let collection_id = collection_id.or_else(|| self.ws.collections.first().map(|c| c.id.clone()));
+        let collection_id =
+            collection_id.or_else(|| self.ws.collections.first().map(|c| c.id.clone()));
         if let Some(i) = self.tabs.iter().position(|t| {
-            t.perf()
-                .is_some_and(|p| p.config.collection_id == collection_id && p.config.item_id == item_id && p.result.is_none() && !p.is_running())
+            t.perf().is_some_and(|p| {
+                p.config.collection_id == collection_id
+                    && p.config.item_id == item_id
+                    && p.result.is_none()
+                    && !p.is_running()
+            })
         }) {
             self.active = i;
             return;
@@ -262,15 +285,16 @@ impl RustmanApp {
 
     /// Shows a saved run, in the tab already showing it or a new one.
     pub fn open_load_run(&mut self, id: &str) {
-        if let Some(i) = self
-            .tabs
-            .iter()
-            .position(|t| t.perf().is_some_and(|p| p.result.as_ref().is_some_and(|r| r.id == id)))
-        {
+        if let Some(i) = self.tabs.iter().position(|t| {
+            t.perf()
+                .is_some_and(|p| p.result.as_ref().is_some_and(|r| r.id == id))
+        }) {
             self.active = i;
             return;
         }
-        let Some(run) = self.load_runs.iter().find(|r| r.id == id).cloned() else { return };
+        let Some(run) = self.load_runs.iter().find(|r| r.id == id).cloned() else {
+            return;
+        };
         let mut config = PerfConfig::default();
         config.load_options(&run.options);
         if let Some((cid, item)) = self.find_scenario_target(&run.scenario) {
@@ -289,7 +313,10 @@ impl RustmanApp {
                 return Some((c.id.clone(), None));
             }
             if let Some(rest) = scenario.strip_prefix(&format!("{} / ", c.name)) {
-                let id = flatten_items(&c.items).into_iter().find(|(_, i)| i.name() == rest).map(|(_, i)| i.id().to_string());
+                let id = flatten_items(&c.items)
+                    .into_iter()
+                    .find(|(_, i)| i.name() == rest)
+                    .map(|(_, i)| i.id().to_string());
                 return Some((c.id.clone(), id));
             }
         }
@@ -297,19 +324,28 @@ impl RustmanApp {
     }
 
     pub fn start_load(&mut self, idx: usize, ctx: &egui::Context) {
-        let Some(tab) = self.tabs.get(idx) else { return };
+        let Some(tab) = self.tabs.get(idx) else {
+            return;
+        };
         let tab_id = tab.id;
         let Some(p) = tab.perf() else { return };
         if p.is_running() {
             return;
         }
         let config = p.config.clone();
-        let Some(col) = config.collection_id.as_deref().and_then(|id| self.ws.collections.iter().find(|c| c.id == id)) else {
+        let Some(col) = config
+            .collection_id
+            .as_deref()
+            .and_then(|id| self.ws.collections.iter().find(|c| c.id == id))
+        else {
             self.toast(ToastKind::Warning, "Choose a collection to run");
             return;
         };
         let Some(scenario) = Scenario::from_collection(col, config.item_id.as_deref()) else {
-            self.toast(ToastKind::Warning, "The selected folder or request no longer exists");
+            self.toast(
+                ToastKind::Warning,
+                "The selected folder or request no longer exists",
+            );
             return;
         };
         if scenario.requests.is_empty() {
@@ -330,7 +366,10 @@ impl RustmanApp {
             engine: self.settings.request.engine_options(),
         };
         let runtime = self.load_runtime.get_or_insert_with(|| {
-            let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(2, 16);
+            let workers = std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(4)
+                .clamp(2, 16);
             tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(workers)
                 .enable_all()
@@ -362,7 +401,12 @@ impl RustmanApp {
     }
 
     pub fn stop_load(&mut self, idx: usize) {
-        if let Some(r) = self.tabs.get(idx).and_then(Tab::perf).and_then(|p| p.run.as_ref()) {
+        if let Some(r) = self
+            .tabs
+            .get(idx)
+            .and_then(Tab::perf)
+            .and_then(|p| p.run.as_ref())
+        {
             r.ctl.stop();
         }
     }
@@ -372,10 +416,25 @@ impl RustmanApp {
         while let Ok(done) = self.load_rx.try_recv() {
             let s = done.summary;
             let msg = match s.status_label() {
-                "passed" => (ToastKind::Info, format!("Performance test passed: {} requests, {:.1} req/s", s.requests, s.rps)),
+                "passed" => (
+                    ToastKind::Info,
+                    format!(
+                        "Performance test passed: {} requests, {:.1} req/s",
+                        s.requests, s.rps
+                    ),
+                ),
                 "stopped" => (ToastKind::Warning, "Performance test stopped".to_string()),
-                "error" => (ToastKind::Error, format!("Performance test error: {}", s.error.clone().unwrap_or_default())),
-                _ => (ToastKind::Warning, "Performance test finished: thresholds failed".to_string()),
+                "error" => (
+                    ToastKind::Error,
+                    format!(
+                        "Performance test error: {}",
+                        s.error.clone().unwrap_or_default()
+                    ),
+                ),
+                _ => (
+                    ToastKind::Warning,
+                    "Performance test finished: thresholds failed".to_string(),
+                ),
             };
             self.toast(msg.0, msg.1);
             if s.error.is_none() {
@@ -383,7 +442,12 @@ impl RustmanApp {
                 self.load_runs.truncate(LOAD_RUNS_LIMIT);
                 self.load_runs_dirty = true;
             }
-            if let Some(p) = self.tabs.iter_mut().find(|t| t.id == done.tab_id).and_then(Tab::perf_mut) {
+            if let Some(p) = self
+                .tabs
+                .iter_mut()
+                .find(|t| t.id == done.tab_id)
+                .and_then(Tab::perf_mut)
+            {
                 p.run = None;
                 p.result = Some(Box::new(s));
             }
@@ -410,17 +474,32 @@ impl RustmanApp {
     }
 
     pub fn export_load(&mut self, idx: usize, html: bool) {
-        let Some(s) = self.tabs.get(idx).and_then(Tab::perf).and_then(|p| p.result.as_deref()) else { return };
-        let stamp = s.started_at.with_timezone(&chrono::Local).format("%Y%m%d-%H%M%S");
-        let base = format!("rustman-load-{}-{stamp}", crate::app::sanitize_file_name(&s.scenario));
+        let Some(s) = self
+            .tabs
+            .get(idx)
+            .and_then(Tab::perf)
+            .and_then(|p| p.result.as_deref())
+        else {
+            return;
+        };
+        let stamp = s
+            .started_at
+            .with_timezone(&chrono::Local)
+            .format("%Y%m%d-%H%M%S");
+        let base = format!(
+            "rustman-load-{}-{stamp}",
+            crate::app::sanitize_file_name(&s.scenario)
+        );
         let (ext, filter, text) = if html {
             ("html", "HTML report", s.to_html())
         } else {
             ("json", "JSON", s.to_json())
         };
-        if let Some(path) =
-            crate::automation::save_file(rfd::FileDialog::new().set_file_name(format!("{base}.{ext}")).add_filter(filter, &[ext]))
-        {
+        if let Some(path) = crate::automation::save_file(
+            rfd::FileDialog::new()
+                .set_file_name(format!("{base}.{ext}"))
+                .add_filter(filter, &[ext]),
+        ) {
             match std::fs::write(&path, text) {
                 Ok(()) => self.toast(ToastKind::Info, format!("Exported to {}", path.display())),
                 Err(e) => self.toast(ToastKind::Error, format!("Export failed: {e}")),
@@ -443,7 +522,9 @@ mod tests {
         };
         let o = c.options();
         assert_eq!(o.timeout_ms, None);
-        assert!(matches!(o.profile, LoadProfile::RampingVus { ref stages, .. } if stages.len() == 3));
+        assert!(
+            matches!(o.profile, LoadProfile::RampingVus { ref stages, .. } if stages.len() == 3)
+        );
         let mut d = PerfConfig::default();
         d.load_options(&o);
         c.collection_id = None;

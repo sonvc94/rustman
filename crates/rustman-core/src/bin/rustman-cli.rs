@@ -9,8 +9,15 @@ fn main() {
     let code = match args.first().map(String::as_str) {
         Some("run") => rustman_core::load::cli::main(&args[1..]),
         _ => {
-            print!("{}", rustman_core::load::cli::USAGE.replacen("rustman run", "rustman-cli run", 1));
-            if args.iter().any(|a| a == "-h" || a == "--help") { 0 } else { 1 }
+            print!(
+                "{}",
+                rustman_core::load::cli::USAGE.replacen("rustman run", "rustman-cli run", 1)
+            );
+            if args.iter().any(|a| a == "-h" || a == "--help") {
+                0
+            } else {
+                1
+            }
         }
     };
     std::process::exit(code);

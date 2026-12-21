@@ -83,18 +83,29 @@ fn rate(n: u64, secs: f64) -> f64 {
 }
 
 fn percent(part: u64, total: u64) -> f64 {
-    if total > 0 { part as f64 * 100.0 / total as f64 } else { 0.0 }
+    if total > 0 {
+        part as f64 * 100.0 / total as f64
+    } else {
+        0.0
+    }
 }
 
 impl LoadSummary {
-    pub fn build(meta: &RunMeta, m: &Metrics, elapsed: Duration, stopped: bool, error: Option<String>) -> Self {
+    pub fn build(
+        meta: &RunMeta,
+        m: &Metrics,
+        elapsed: Duration,
+        stopped: bool,
+        error: Option<String>,
+    ) -> Self {
         let secs = elapsed.as_secs_f64();
         let (checks_passed, checks_failed) = m.checks_totals();
         let steps = m
             .steps
             .iter()
             .map(|s| {
-                let mut errors: Vec<(String, u64)> = s.errors.iter().map(|(k, v)| (k.clone(), *v)).collect();
+                let mut errors: Vec<(String, u64)> =
+                    s.errors.iter().map(|(k, v)| (k.clone(), *v)).collect();
                 errors.sort_by_key(|e| std::cmp::Reverse(e.1));
                 StepSummary {
                     name: s.name.clone(),
@@ -158,7 +169,11 @@ impl LoadSummary {
             ThresholdMetric::Rps => self.rps,
             ThresholdMetric::ChecksRate => {
                 let total = self.checks_passed + self.checks_failed;
-                if total == 0 { 100.0 } else { percent(self.checks_passed, total) }
+                if total == 0 {
+                    100.0
+                } else {
+                    percent(self.checks_passed, total)
+                }
             }
         }
     }
@@ -209,7 +224,11 @@ impl LoadSummary {
         let _ = writeln!(o, "\n  scenario: {}", self.scenario);
         let _ = writeln!(o, "  profile:  {}", self.options.profile.describe());
         if self.options.think_time_ms > 0 {
-            let _ = writeln!(o, "  think:    {}ms between iterations", self.options.think_time_ms);
+            let _ = writeln!(
+                o,
+                "  think:    {}ms between iterations",
+                self.options.think_time_ms
+            );
         }
         for w in &self.warnings {
             let _ = writeln!(o, "  warning:  {w}");
@@ -265,28 +284,52 @@ impl LoadSummary {
             row(
                 &mut o,
                 "checks",
-                format!("{:.2}% ✓ {} ✗ {}", self.checks_rate(), self.checks_passed, self.checks_failed),
+                format!(
+                    "{:.2}% ✓ {} ✗ {}",
+                    self.checks_rate(),
+                    self.checks_passed,
+                    self.checks_failed
+                ),
             );
         }
         row(
             &mut o,
             "data_received",
-            format!("{} {}/s", fmt_bytes(self.data_received), fmt_bytes(rate(self.data_received, self.duration_secs) as u64)),
+            format!(
+                "{} {}/s",
+                fmt_bytes(self.data_received),
+                fmt_bytes(rate(self.data_received, self.duration_secs) as u64)
+            ),
         );
         row(
             &mut o,
             "data_sent",
-            format!("{} {}/s", fmt_bytes(self.data_sent), fmt_bytes(rate(self.data_sent, self.duration_secs) as u64)),
+            format!(
+                "{} {}/s",
+                fmt_bytes(self.data_sent),
+                fmt_bytes(rate(self.data_sent, self.duration_secs) as u64)
+            ),
         );
         row(&mut o, "http_req_duration", fmt_stats(&self.duration));
         row(&mut o, "http_req_waiting (TTFB)", fmt_stats(&self.ttfb));
         row(
             &mut o,
             "http_req_failed",
-            format!("{:.2}% {} out of {}", self.error_rate, self.failed, self.requests),
+            format!(
+                "{:.2}% {} out of {}",
+                self.error_rate, self.failed, self.requests
+            ),
         );
-        row(&mut o, "http_reqs", format!("{} {}/s", self.requests, fmt_num(self.rps)));
-        row(&mut o, "iteration_duration", fmt_stats(&self.iteration_duration));
+        row(
+            &mut o,
+            "http_reqs",
+            format!("{} {}/s", self.requests, fmt_num(self.rps)),
+        );
+        row(
+            &mut o,
+            "iteration_duration",
+            fmt_stats(&self.iteration_duration),
+        );
         row(
             &mut o,
             "iterations",
@@ -297,7 +340,8 @@ impl LoadSummary {
 
         let _ = writeln!(o, "\n  REQUESTS\n");
         for s in &self.steps {
-            let statuses: Vec<String> = s.statuses.iter().map(|(c, n)| format!("{c}×{n}")).collect();
+            let statuses: Vec<String> =
+                s.statuses.iter().map(|(c, n)| format!("{c}×{n}")).collect();
             let _ = writeln!(
                 o,
                 "    {} {}  reqs={} failed={} rps={}  avg={} p(95)={} max={}  [{}]",
@@ -396,7 +440,12 @@ mod tests {
 
     #[test]
     fn thresholds_decide_pass_and_fail() {
-        let mut m = Metrics::new(vec![StepMetrics::new("a".into(), "GET".into(), "u".into(), vec![])]);
+        let mut m = Metrics::new(vec![StepMetrics::new(
+            "a".into(),
+            "GET".into(),
+            "u".into(),
+            vec![],
+        )]);
         for _ in 0..90 {
             m.record(0, 0, &Err(crate::http::HttpError::Timeout), &[]);
         }
@@ -430,7 +479,13 @@ mod tests {
         assert!(s.passed);
         assert_eq!(s.status_label(), "passed");
 
-        let s = LoadSummary::build(&meta(vec![]), &m, Duration::ZERO, false, Some("boom".into()));
+        let s = LoadSummary::build(
+            &meta(vec![]),
+            &m,
+            Duration::ZERO,
+            false,
+            Some("boom".into()),
+        );
         assert!(!s.passed);
         assert_eq!(s.status_label(), "error");
     }

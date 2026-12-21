@@ -4,7 +4,9 @@
 use super::config::{Check, LoadOptions, LoadProfile, Scenario};
 use super::metrics::{Metrics, StepMetrics};
 use super::summary::{LoadSummary, RunMeta};
-use crate::http::{EngineOptions, HttpEngine, PreparedBody, PreparedPart, PreparedRequest, prepare};
+use crate::http::{
+    EngineOptions, HttpEngine, PreparedBody, PreparedPart, PreparedRequest, prepare,
+};
 use crate::model::{Request, new_id};
 use crate::vars::VarContext;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
@@ -155,12 +157,19 @@ pub fn wire_size(p: &PreparedRequest) -> u64 {
                 t.push('?');
                 t.push_str(q);
             }
-            (t.len(), u.host_str().map_or(0, str::len) + u.port().map_or(0, |_| 6))
+            (
+                t.len(),
+                u.host_str().map_or(0, str::len) + u.port().map_or(0, |_| 6),
+            )
         }
         Err(_) => (p.url.len(), 0),
     };
     let line = p.method.as_str().len() + 1 + target + 11;
-    let headers: usize = p.headers.iter().map(|(k, v)| k.len() + v.len() + 4).sum::<usize>()
+    let headers: usize = p
+        .headers
+        .iter()
+        .map(|(k, v)| k.len() + v.len() + 4)
+        .sum::<usize>()
         + 8
         + host
         + 14
@@ -196,16 +205,22 @@ async fn vu(id: u32, sh: Arc<Shared>, mut ending: watch::Receiver<bool>) {
             continue;
         }
         if let Some(rem) = &sh.remaining
-            && rem.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_err()
+            && rem
+                .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                .is_err()
         {
             return;
         }
         let it_start = Instant::now();
         for (i, step) in sh.steps.iter().enumerate() {
             let fresh = step.fresh.as_ref().map(|r| prepare(r, &sh.vars));
-            let res = sh.engine.execute(fresh.as_ref().unwrap_or(&step.prepared)).await;
+            let res = sh
+                .engine
+                .execute(fresh.as_ref().unwrap_or(&step.prepared))
+                .await;
             let checks: Vec<bool> = step.checks.iter().map(|c| c.evaluate(&res)).collect();
-            sh.ctl.with_metrics(|m| m.record(i, step.sent, &res, &checks));
+            sh.ctl
+                .with_metrics(|m| m.record(i, step.sent, &res, &checks));
         }
         let d = it_start.elapsed();
         sh.ctl.with_metrics(|m| m.record_iteration(d));
@@ -237,7 +252,10 @@ pub async fn run(test: LoadTest, ctl: RunControl) -> LoadSummary {
     };
 
     let mut engine_opts = engine;
-    engine_opts.timeout = options.timeout_ms.filter(|t| *t > 0).map(Duration::from_millis);
+    engine_opts.timeout = options
+        .timeout_ms
+        .filter(|t| *t > 0)
+        .map(Duration::from_millis);
     let fail = |meta: &RunMeta, msg: String| {
         ctl.set_phase(Phase::Finished);
         LoadSummary::build(meta, &Metrics::default(), Duration::ZERO, false, Some(msg))
@@ -326,7 +344,10 @@ pub async fn run(test: LoadTest, ctl: RunControl) -> LoadSummary {
         if ctl.is_stopped() || planned.is_some_and(|p| elapsed >= p) {
             break;
         }
-        if shared.remaining.is_some() && handles.len() as u32 >= max_vus && handles.iter().all(|h| h.is_finished()) {
+        if shared.remaining.is_some()
+            && handles.len() as u32 >= max_vus
+            && handles.iter().all(|h| h.is_finished())
+        {
             break;
         }
         let target = profile.vus_at(elapsed);

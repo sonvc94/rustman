@@ -141,13 +141,18 @@ impl Settings {
         let p = self.palette();
         let dark = self.theme == ThemeMode::Dark;
         let accent = rgb(self.accent);
-        let luminance = 0.299 * accent.r() as f32 + 0.587 * accent.g() as f32 + 0.114 * accent.b() as f32;
+        let luminance =
+            0.299 * accent.r() as f32 + 0.587 * accent.g() as f32 + 0.114 * accent.b() as f32;
         let background = rgb(p.background);
         let text = rgb(p.text);
         Colors {
             dark,
             accent,
-            on_accent: if luminance > 170.0 { Color32::BLACK } else { Color32::WHITE },
+            on_accent: if luminance > 170.0 {
+                Color32::BLACK
+            } else {
+                Color32::WHITE
+            },
             background,
             surface: rgb(p.surface),
             input: rgb(p.input),
@@ -155,15 +160,47 @@ impl Settings {
             text,
             text_secondary: rgb(p.text_secondary),
             hover: mix(background, text, 0.08),
-            success: if dark { Color32::from_rgb(0x4c, 0xc3, 0x8a) } else { Color32::from_rgb(0x00, 0x7f, 0x31) },
-            warning: if dark { Color32::from_rgb(0xff, 0xc1, 0x4d) } else { Color32::from_rgb(0xad, 0x7a, 0x03) },
-            error: if dark { Color32::from_rgb(0xf7, 0x7b, 0x6e) } else { Color32::from_rgb(0xc4, 0x2b, 0x1c) },
+            success: if dark {
+                Color32::from_rgb(0x4c, 0xc3, 0x8a)
+            } else {
+                Color32::from_rgb(0x00, 0x7f, 0x31)
+            },
+            warning: if dark {
+                Color32::from_rgb(0xff, 0xc1, 0x4d)
+            } else {
+                Color32::from_rgb(0xad, 0x7a, 0x03)
+            },
+            error: if dark {
+                Color32::from_rgb(0xf7, 0x7b, 0x6e)
+            } else {
+                Color32::from_rgb(0xc4, 0x2b, 0x1c)
+            },
             var_known: accent,
-            var_unknown: if dark { Color32::from_rgb(0xff, 0x6b, 0x6b) } else { Color32::from_rgb(0xd0, 0x1f, 0x1f) },
-            json_key: if dark { Color32::from_rgb(0x9c, 0xdc, 0xfe) } else { Color32::from_rgb(0x04, 0x51, 0xa5) },
-            json_string: if dark { Color32::from_rgb(0xce, 0x91, 0x78) } else { Color32::from_rgb(0xa3, 0x15, 0x15) },
-            json_number: if dark { Color32::from_rgb(0xb5, 0xce, 0xa8) } else { Color32::from_rgb(0x09, 0x86, 0x58) },
-            json_literal: if dark { Color32::from_rgb(0x56, 0x9c, 0xd6) } else { Color32::from_rgb(0x00, 0x00, 0xff) },
+            var_unknown: if dark {
+                Color32::from_rgb(0xff, 0x6b, 0x6b)
+            } else {
+                Color32::from_rgb(0xd0, 0x1f, 0x1f)
+            },
+            json_key: if dark {
+                Color32::from_rgb(0x9c, 0xdc, 0xfe)
+            } else {
+                Color32::from_rgb(0x04, 0x51, 0xa5)
+            },
+            json_string: if dark {
+                Color32::from_rgb(0xce, 0x91, 0x78)
+            } else {
+                Color32::from_rgb(0xa3, 0x15, 0x15)
+            },
+            json_number: if dark {
+                Color32::from_rgb(0xb5, 0xce, 0xa8)
+            } else {
+                Color32::from_rgb(0x09, 0x86, 0x58)
+            },
+            json_literal: if dark {
+                Color32::from_rgb(0x56, 0x9c, 0xd6)
+            } else {
+                Color32::from_rgb(0x00, 0x00, 0xff)
+            },
         }
     }
 
@@ -171,7 +208,11 @@ impl Settings {
     pub fn apply(&self, ctx: &egui::Context) {
         let c = self.colors();
         let theme = if c.dark { Theme::Dark } else { Theme::Light };
-        let mut v = if c.dark { Visuals::dark() } else { Visuals::light() };
+        let mut v = if c.dark {
+            Visuals::dark()
+        } else {
+            Visuals::light()
+        };
         let radius = CornerRadius::same(4);
         v.panel_fill = c.background;
         v.window_fill = c.surface;
@@ -228,11 +269,23 @@ impl Settings {
             s.spacing.button_padding = egui::vec2(10.0, 4.0);
             s.spacing.interact_size.y = 26.0;
             s.text_styles = [
-                (TextStyle::Small, FontId::new(11.0, FontFamily::Proportional)),
+                (
+                    TextStyle::Small,
+                    FontId::new(11.0, FontFamily::Proportional),
+                ),
                 (TextStyle::Body, FontId::new(13.5, FontFamily::Proportional)),
-                (TextStyle::Button, FontId::new(13.5, FontFamily::Proportional)),
-                (TextStyle::Heading, FontId::new(17.0, FontFamily::Proportional)),
-                (TextStyle::Monospace, FontId::new(13.0, FontFamily::Monospace)),
+                (
+                    TextStyle::Button,
+                    FontId::new(13.5, FontFamily::Proportional),
+                ),
+                (
+                    TextStyle::Heading,
+                    FontId::new(17.0, FontFamily::Proportional),
+                ),
+                (
+                    TextStyle::Monospace,
+                    FontId::new(13.0, FontFamily::Monospace),
+                ),
             ]
             .into();
         });

@@ -2,7 +2,9 @@
 //! print the k6-style summary. Exit codes: 0 passed, 99 a threshold
 //! failed (as k6), 1 usage or run error.
 
-use super::config::{Check, CheckRule, LoadOptions, LoadProfile, Scenario, Stage, Threshold, parse_duration};
+use super::config::{
+    Check, CheckRule, LoadOptions, LoadProfile, Scenario, Stage, Threshold, parse_duration,
+};
 use super::runner::{LoadTest, RunControl, run};
 use super::summary::{LoadSummary, fmt_ms};
 use crate::http::EngineOptions;
@@ -84,20 +86,33 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--env" | "-e" => a.env = Some(value(flag)?),
             "--var" => {
                 let v = value(flag)?;
-                let (k, val) = v.split_once('=').ok_or_else(|| format!("--var expects key=value, got '{v}'"))?;
+                let (k, val) = v
+                    .split_once('=')
+                    .ok_or_else(|| format!("--var expects key=value, got '{v}'"))?;
                 a.vars.push(KeyValue::new(k, val));
             }
-            "--vus" | "-u" => a.vus = Some(value(flag)?.parse().map_err(|_| "--vus expects a number")?),
+            "--vus" | "-u" => {
+                a.vus = Some(value(flag)?.parse().map_err(|_| "--vus expects a number")?)
+            }
             "--duration" | "-d" => a.duration = Some(parse_duration(&value(flag)?)?),
             "--iterations" | "-i" => {
-                a.iterations = Some(value(flag)?.parse().map_err(|_| "--iterations expects a number")?)
+                a.iterations = Some(
+                    value(flag)?
+                        .parse()
+                        .map_err(|_| "--iterations expects a number")?,
+                )
             }
             "--stage" | "-s" => {
                 let v = value(flag)?;
-                let (d, t) = v.split_once(':').ok_or_else(|| format!("--stage expects duration:target, got '{v}'"))?;
+                let (d, t) = v
+                    .split_once(':')
+                    .ok_or_else(|| format!("--stage expects duration:target, got '{v}'"))?;
                 a.stages.push(Stage {
                     duration_ms: parse_duration(d)?.as_millis() as u64,
-                    target: t.trim().parse().map_err(|_| format!("bad stage target in '{v}'"))?,
+                    target: t
+                        .trim()
+                        .parse()
+                        .map_err(|_| format!("bad stage target in '{v}'"))?,
                 });
             }
             "--think" => a.think = Some(parse_duration(&value(flag)?)?),
@@ -173,7 +188,10 @@ pub fn load_env(text: &str) -> Result<Vec<KeyValue>, String> {
             .iter()
             .find(|e| active.is_some_and(|id| e.get("id").and_then(|i| i.as_str()) == Some(id)))
             .or(envs.first());
-        let mut out = env.and_then(|e| e.get("variables")).map(rows).unwrap_or_default();
+        let mut out = env
+            .and_then(|e| e.get("variables"))
+            .map(rows)
+            .unwrap_or_default();
         if let Some(g) = v.get("globals") {
             out.extend(rows(g));
         }
@@ -201,10 +219,14 @@ fn build(a: &Args) -> Result<(LoadTest, Option<String>, Option<String>, bool), S
     let text = std::fs::read_to_string(file).map_err(|e| format!("cannot read {file}: {e}"))?;
     let collection = load_collection(&text).map_err(|e| format!("{file}: {e}"))?;
     let item_id = match &a.item {
-        Some(key) => Some(find_item_id(&collection.items, key).ok_or_else(|| format!("no folder or request named '{key}'"))?),
+        Some(key) => Some(
+            find_item_id(&collection.items, key)
+                .ok_or_else(|| format!("no folder or request named '{key}'"))?,
+        ),
         None => None,
     };
-    let scenario = Scenario::from_collection(&collection, item_id.as_deref()).ok_or("scenario not found")?;
+    let scenario =
+        Scenario::from_collection(&collection, item_id.as_deref()).ok_or("scenario not found")?;
     let env = match &a.env {
         Some(p) => {
             let t = std::fs::read_to_string(p).map_err(|e| format!("cannot read {p}: {e}"))?;
@@ -218,7 +240,11 @@ fn build(a: &Args) -> Result<(LoadTest, Option<String>, Option<String>, bool), S
         .with_scope(&collection.variables);
 
     let vus = a.vus.unwrap_or(1);
-    let modes = [a.duration.is_some(), a.iterations.is_some(), !a.stages.is_empty()];
+    let modes = [
+        a.duration.is_some(),
+        a.iterations.is_some(),
+        !a.stages.is_empty(),
+    ];
     if modes.iter().filter(|m| **m).count() > 1 {
         return Err("use only one of --duration, --iterations and --stage".into());
     }
@@ -302,7 +328,10 @@ pub fn main(args: &[String]) -> i32 {
     };
     let (test, out_json, out_html, quiet) = parsed;
     crate::http::ensure_crypto_provider();
-    let rt = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+    let rt = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
         Ok(rt) => rt,
         Err(e) => {
             eprintln!("error: cannot start runtime: {e}");
@@ -394,7 +423,13 @@ mod tests {
         assert_eq!(a.file.as_deref(), Some("c.json"));
         assert_eq!(a.vus, Some(5));
         assert_eq!(a.stages.len(), 2);
-        assert_eq!(a.stages[0], Stage { duration_ms: 10_000, target: 5 });
+        assert_eq!(
+            a.stages[0],
+            Stage {
+                duration_ms: 10_000,
+                target: 5
+            }
+        );
         assert_eq!(a.thresholds.len(), 1);
         assert_eq!(a.vars[0].value, "http://x");
         assert!(parse_args(&s(&["--bogus"])).is_err());

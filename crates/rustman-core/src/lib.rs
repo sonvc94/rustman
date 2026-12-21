@@ -15,6 +15,8 @@ pub mod test_server;
 pub mod urlparams;
 pub mod vars;
 
-pub use http::{EngineOptions, HttpEngine, HttpError, PreparedRequest, RequestSettings, Response, prepare};
+pub use http::{
+    EngineOptions, HttpEngine, HttpError, PreparedRequest, RequestSettings, Response, prepare,
+};
 pub use model::*;
 pub use vars::VarContext;

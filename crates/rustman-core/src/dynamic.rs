@@ -7,7 +7,10 @@
 pub const DYNAMIC_VARS: [(&str, &str); 6] = [
     ("$guid", "a random v4 UUID"),
     ("$timestamp", "the current Unix time in seconds"),
-    ("$isoTimestamp", "the current UTC time in ISO 8601 with milliseconds"),
+    (
+        "$isoTimestamp",
+        "the current UTC time in ISO 8601 with milliseconds",
+    ),
     ("$randomInt", "a random integer between 0 and 1000"),
     ("$randomUUID", "a random v4 UUID"),
     ("$randomEmail", "a random e-mail address"),
@@ -15,7 +18,10 @@ pub const DYNAMIC_VARS: [(&str, &str); 6] = [
 
 /// Description of a dynamic variable, or `None` when `name` is not one.
 pub fn describe(name: &str) -> Option<&'static str> {
-    DYNAMIC_VARS.iter().find(|(n, _)| *n == name).map(|(_, d)| *d)
+    DYNAMIC_VARS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, d)| *d)
 }
 
 pub fn is_dynamic(name: &str) -> bool {
@@ -28,14 +34,19 @@ fn random_u128() -> u128 {
 }
 
 const FIRST: [&str; 16] = [
-    "alex", "maria", "sam", "linh", "jordan", "nina", "omar", "chen", "lucas", "emma", "minh", "sara", "noah", "mai",
-    "leo", "ava",
+    "alex", "maria", "sam", "linh", "jordan", "nina", "omar", "chen", "lucas", "emma", "minh",
+    "sara", "noah", "mai", "leo", "ava",
 ];
 const LAST: [&str; 16] = [
-    "nguyen", "smith", "tran", "garcia", "le", "brown", "pham", "kim", "jones", "hoang", "lopez", "wang", "miller",
-    "vo", "davis", "dang",
+    "nguyen", "smith", "tran", "garcia", "le", "brown", "pham", "kim", "jones", "hoang", "lopez",
+    "wang", "miller", "vo", "davis", "dang",
 ];
-const DOMAINS: [&str; 4] = ["example.com", "example.net", "example.org", "mail.example.com"];
+const DOMAINS: [&str; 4] = [
+    "example.com",
+    "example.net",
+    "example.org",
+    "mail.example.com",
+];
 
 /// Generates a fresh value for a dynamic variable.
 pub fn generate(name: &str) -> Option<String> {

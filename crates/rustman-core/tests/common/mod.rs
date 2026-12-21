@@ -16,9 +16,12 @@ impl TlsServer {
         let certs = CertificateDer::pem_slice_iter(include_bytes!("../fixtures/self-signed.crt"))
             .collect::<Result<Vec<_>, _>>()
             .expect("certificate");
-        let key = PrivateKeyDer::from_pem_slice(include_bytes!("../fixtures/self-signed.key")).expect("key");
+        let key = PrivateKeyDer::from_pem_slice(include_bytes!("../fixtures/self-signed.key"))
+            .expect("key");
         rustman_core::http::ensure_crypto_provider();
-        let provider = rustls::crypto::CryptoProvider::get_default().expect("crypto provider").clone();
+        let provider = rustls::crypto::CryptoProvider::get_default()
+            .expect("crypto provider")
+            .clone();
         let config = Arc::new(
             rustls::ServerConfig::builder_with_provider(provider)
                 .with_safe_default_protocol_versions()
@@ -33,7 +36,9 @@ impl TlsServer {
             for tcp in listener.incoming().flatten() {
                 let config = config.clone();
                 std::thread::spawn(move || {
-                    let Ok(conn) = rustls::ServerConnection::new(config) else { return };
+                    let Ok(conn) = rustls::ServerConnection::new(config) else {
+                        return;
+                    };
                     let mut tls = rustls::StreamOwned::new(conn, tcp);
                     let mut buf = Vec::new();
                     let mut chunk = [0u8; 1024];

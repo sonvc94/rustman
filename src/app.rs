@@ -35,7 +35,10 @@ pub struct Toast {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RenameTarget {
     Collection(String),
-    Item { collection_id: String, item_id: String },
+    Item {
+        collection_id: String,
+        item_id: String,
+    },
     Environment(String),
 }
 
@@ -46,7 +49,10 @@ pub enum Action {
     SelectTab(usize),
     CloseTab(usize),
     ForceCloseTab(usize),
-    OpenRequest { collection_id: String, request_id: String },
+    OpenRequest {
+        collection_id: String,
+        request_id: String,
+    },
     OpenHistory(String),
     OpenEnvironment(Option<String>),
     Send(usize),
@@ -56,17 +62,32 @@ pub enum Action {
     SaveAndClose(usize),
     SaveAs(usize),
     NewCollection,
-    AddFolder { collection_id: String, parent: Option<String> },
-    AddRequest { collection_id: String, parent: Option<String> },
+    AddFolder {
+        collection_id: String,
+        parent: Option<String>,
+    },
+    AddRequest {
+        collection_id: String,
+        parent: Option<String>,
+    },
     StartRename(RenameTarget, String),
     CommitRename,
     CancelRename,
     DuplicateCollection(String),
-    DuplicateItem { collection_id: String, item_id: String },
+    DuplicateItem {
+        collection_id: String,
+        item_id: String,
+    },
     ConfirmDeleteCollection(String),
-    ConfirmDeleteItem { collection_id: String, item_id: String },
+    ConfirmDeleteItem {
+        collection_id: String,
+        item_id: String,
+    },
     DeleteCollection(String),
-    DeleteItem { collection_id: String, item_id: String },
+    DeleteItem {
+        collection_id: String,
+        item_id: String,
+    },
     ExportCollection(String),
     OpenImport,
     ImportFile,
@@ -85,13 +106,19 @@ pub enum Action {
     ToggleTheme,
     /// New Performance tab for a collection (first one when `None`) and an
     /// optional folder or request in it.
-    OpenPerformance { collection_id: Option<String>, item_id: Option<String> },
+    OpenPerformance {
+        collection_id: Option<String>,
+        item_id: Option<String>,
+    },
     OpenLoadRun(String),
     StartLoad(usize),
     StopLoad(usize),
     DeleteLoadRun(String),
     ClearLoadRuns,
-    ExportLoad { tab: usize, html: bool },
+    ExportLoad {
+        tab: usize,
+        html: bool,
+    },
 }
 
 pub struct RustmanApp {
@@ -157,7 +184,8 @@ impl RustmanApp {
         };
         let (tx, rx) = mpsc::channel();
         let (load_tx, load_rx) = mpsc::channel();
-        let load_runs: Vec<rustman_core::load::LoadSummary> = store.load_or_default(rustman_core::load::LOAD_RUNS_FILE);
+        let load_runs: Vec<rustman_core::load::LoadSummary> =
+            store.load_or_default(rustman_core::load::LOAD_RUNS_FILE);
         let mut app = Self {
             store,
             ws,
@@ -243,20 +271,31 @@ impl RustmanApp {
     }
 
     pub fn new_request_tab(&mut self, request: Request, collection_id: Option<String>) {
-        let i = self.push_tab(TabKind::Request(Box::new(RequestTab::new(request, collection_id))));
+        let i = self.push_tab(TabKind::Request(Box::new(RequestTab::new(
+            request,
+            collection_id,
+        ))));
         self.active = i;
     }
 
     pub fn collection_name(&self, id: &str) -> Option<&str> {
-        self.ws.collections.iter().find(|c| c.id == id).map(|c| c.name.as_str())
+        self.ws
+            .collections
+            .iter()
+            .find(|c| c.id == id)
+            .map(|c| c.name.as_str())
     }
 
     // ------------------------------------------------------------ sending
 
     pub fn send(&mut self, idx: usize, ctx: &egui::Context) {
-        let Some(tab) = self.tabs.get_mut(idx) else { return };
+        let Some(tab) = self.tabs.get_mut(idx) else {
+            return;
+        };
         let tab_id = tab.id;
-        let TabKind::Request(t) = &mut tab.kind else { return };
+        let TabKind::Request(t) = &mut tab.kind else {
+            return;
+        };
         if t.in_flight.is_some() {
             return;
         }
@@ -285,8 +324,15 @@ impl RustmanApp {
             started: Instant::now(),
         });
         if !unresolved.is_empty() {
-            let list = unresolved.iter().map(|v| format!("{{{{{v}}}}}")).collect::<Vec<_>>().join(", ");
-            self.toast(ToastKind::Warning, format!("Unresolved variables sent as-is: {list}"));
+            let list = unresolved
+                .iter()
+                .map(|v| format!("{{{{{v}}}}}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            self.toast(
+                ToastKind::Warning,
+                format!("Unresolved variables sent as-is: {list}"),
+            );
         }
     }
 
@@ -299,7 +345,10 @@ impl RustmanApp {
         let _guard = self.runtime.enter();
         match HttpEngine::new(&self.settings.request.engine_options()) {
             Ok(e) => self.engine = e,
-            Err(e) => self.toast(ToastKind::Error, format!("Could not apply request settings: {e}")),
+            Err(e) => self.toast(
+                ToastKind::Error,
+                format!("Could not apply request settings: {e}"),
+            ),
         }
         self.engine_settings = self.settings.request.clone();
     }
@@ -327,7 +376,12 @@ impl RustmanApp {
                 time_ms,
             });
             self.history_dirty = true;
-            if let Some(t) = self.tabs.iter_mut().find(|t| t.id == res.tab_id).and_then(Tab::request_mut) {
+            if let Some(t) = self
+                .tabs
+                .iter_mut()
+                .find(|t| t.id == res.tab_id)
+                .and_then(Tab::request_mut)
+            {
                 t.in_flight = None;
                 t.response = Some(ResponseView::new(res.result.map_err(|e| e.to_string())));
             }
@@ -365,7 +419,9 @@ impl RustmanApp {
     }
 
     pub fn open_save_as(&mut self, idx: usize) {
-        let Some(t) = self.tabs.get(idx).and_then(Tab::request) else { return };
+        let Some(t) = self.tabs.get(idx).and_then(Tab::request) else {
+            return;
+        };
         let name = t.request.display_name().to_string();
         let collection = t
             .collection_id
@@ -382,9 +438,24 @@ impl RustmanApp {
     }
 
     /// Saves the tab's request into `collection_id` / `folder` under `name`.
-    pub fn save_into(&mut self, idx: usize, name: String, collection_id: String, folder: Option<String>) {
-        let Some(t) = self.tabs.get_mut(idx).and_then(Tab::request_mut) else { return };
-        let Some(c) = self.ws.collections.iter_mut().find(|c| c.id == collection_id) else { return };
+    pub fn save_into(
+        &mut self,
+        idx: usize,
+        name: String,
+        collection_id: String,
+        folder: Option<String>,
+    ) {
+        let Some(t) = self.tabs.get_mut(idx).and_then(Tab::request_mut) else {
+            return;
+        };
+        let Some(c) = self
+            .ws
+            .collections
+            .iter_mut()
+            .find(|c| c.id == collection_id)
+        else {
+            return;
+        };
         // Saving an already-saved request elsewhere creates a copy.
         if t.collection_id.is_some() {
             t.request.id = new_id();
@@ -407,7 +478,9 @@ impl RustmanApp {
                 errors.push(e);
             }
         }
-        let typing = self.envs_edited_at.is_some_and(|t| t.elapsed() < ENV_SAVE_DELAY);
+        let typing = self
+            .envs_edited_at
+            .is_some_and(|t| t.elapsed() < ENV_SAVE_DELAY);
         if self.envs_dirty && (force || !typing) {
             self.envs_dirty = false;
             self.envs_edited_at = None;
@@ -423,7 +496,10 @@ impl RustmanApp {
         }
         if self.load_runs_dirty {
             self.load_runs_dirty = false;
-            if let Err(e) = self.store.save(rustman_core::load::LOAD_RUNS_FILE, &self.load_runs) {
+            if let Err(e) = self
+                .store
+                .save(rustman_core::load::LOAD_RUNS_FILE, &self.load_runs)
+            {
                 errors.push(e);
             }
         }
@@ -468,8 +544,9 @@ impl RustmanApp {
 
     fn find_tab_for(&self, collection_id: &str, request_id: &str) -> Option<usize> {
         self.tabs.iter().position(|t| {
-            t.request()
-                .is_some_and(|r| r.collection_id.as_deref() == Some(collection_id) && r.request.id == request_id)
+            t.request().is_some_and(|r| {
+                r.collection_id.as_deref() == Some(collection_id) && r.request.id == request_id
+            })
         })
     }
 
@@ -519,7 +596,10 @@ impl RustmanApp {
                     self.active = self.push_tab(TabKind::Environment(env));
                 }
             }
-            Action::OpenPerformance { collection_id, item_id } => self.open_performance(collection_id, item_id),
+            Action::OpenPerformance {
+                collection_id,
+                item_id,
+            } => self.open_performance(collection_id, item_id),
             Action::OpenLoadRun(id) => self.open_load_run(&id),
             Action::StartLoad(i) => self.start_load(i, ctx),
             Action::StopLoad(i) => self.stop_load(i),
@@ -542,8 +622,16 @@ impl RustmanApp {
                 self.sidebar = SidebarSection::Collections;
                 self.rename = Some((RenameTarget::Collection(id), "New Collection".into()));
             }
-            Action::AddFolder { collection_id, parent } => {
-                if let Some(c) = self.ws.collections.iter_mut().find(|c| c.id == collection_id) {
+            Action::AddFolder {
+                collection_id,
+                parent,
+            } => {
+                if let Some(c) = self
+                    .ws
+                    .collections
+                    .iter_mut()
+                    .find(|c| c.id == collection_id)
+                {
                     let f = Folder::new("New Folder");
                     let id = f.id.clone();
                     c.insert(parent.as_deref(), Item::Folder(f));
@@ -557,8 +645,16 @@ impl RustmanApp {
                     ));
                 }
             }
-            Action::AddRequest { collection_id, parent } => {
-                if let Some(c) = self.ws.collections.iter_mut().find(|c| c.id == collection_id) {
+            Action::AddRequest {
+                collection_id,
+                parent,
+            } => {
+                if let Some(c) = self
+                    .ws
+                    .collections
+                    .iter_mut()
+                    .find(|c| c.id == collection_id)
+                {
                     let r = Request {
                         name: "New Request".into(),
                         ..Default::default()
@@ -585,8 +681,16 @@ impl RustmanApp {
                     self.collections_dirty = true;
                 }
             }
-            Action::DuplicateItem { collection_id, item_id } => {
-                if let Some(c) = self.ws.collections.iter_mut().find(|c| c.id == collection_id) {
+            Action::DuplicateItem {
+                collection_id,
+                item_id,
+            } => {
+                if let Some(c) = self
+                    .ws
+                    .collections
+                    .iter_mut()
+                    .find(|c| c.id == collection_id)
+                {
                     c.duplicate_item(&item_id);
                     self.collections_dirty = true;
                 }
@@ -598,7 +702,10 @@ impl RustmanApp {
                     action: Action::DeleteCollection(id),
                 });
             }
-            Action::ConfirmDeleteItem { collection_id, item_id } => {
+            Action::ConfirmDeleteItem {
+                collection_id,
+                item_id,
+            } => {
                 let name = self
                     .ws
                     .collections
@@ -609,7 +716,10 @@ impl RustmanApp {
                     .unwrap_or_default();
                 self.dialog = Some(Dialog::ConfirmDelete {
                     label: format!("\"{name}\""),
-                    action: Action::DeleteItem { collection_id, item_id },
+                    action: Action::DeleteItem {
+                        collection_id,
+                        item_id,
+                    },
                 });
             }
             Action::DeleteCollection(id) => {
@@ -621,12 +731,23 @@ impl RustmanApp {
                     }
                 }
             }
-            Action::DeleteItem { collection_id, item_id } => {
-                if let Some(c) = self.ws.collections.iter_mut().find(|c| c.id == collection_id) {
+            Action::DeleteItem {
+                collection_id,
+                item_id,
+            } => {
+                if let Some(c) = self
+                    .ws
+                    .collections
+                    .iter_mut()
+                    .find(|c| c.id == collection_id)
+                {
                     c.remove(&item_id);
-                    let still: std::collections::HashSet<String> = c.requests().iter().map(|r| r.id.clone()).collect();
+                    let still: std::collections::HashSet<String> =
+                        c.requests().iter().map(|r| r.id.clone()).collect();
                     for t in self.tabs.iter_mut().filter_map(Tab::request_mut) {
-                        if t.collection_id.as_deref() == Some(collection_id.as_str()) && !still.contains(&t.request.id) {
+                        if t.collection_id.as_deref() == Some(collection_id.as_str())
+                            && !still.contains(&t.request.id)
+                        {
                             t.collection_id = None;
                         }
                     }
@@ -634,7 +755,12 @@ impl RustmanApp {
                 }
             }
             Action::ExportCollection(id) => self.export_collection(&id),
-            Action::OpenImport => self.dialog = Some(Dialog::Import { text: String::new(), error: None }),
+            Action::OpenImport => {
+                self.dialog = Some(Dialog::Import {
+                    text: String::new(),
+                    error: None,
+                })
+            }
             Action::ImportFile => self.import_file(),
             Action::ImportText(text) => self.import_text(&text),
             Action::NewEnvironment => {
@@ -716,7 +842,10 @@ impl RustmanApp {
                     self.collections_dirty = true;
                 }
             }
-            RenameTarget::Item { collection_id, item_id } => {
+            RenameTarget::Item {
+                collection_id,
+                item_id,
+            } => {
                 if let Some(item) = self
                     .ws
                     .collections
@@ -728,7 +857,9 @@ impl RustmanApp {
                     self.collections_dirty = true;
                     // Keep an open tab's name in sync without marking it dirty.
                     for t in self.tabs.iter_mut().filter_map(Tab::request_mut) {
-                        if t.collection_id.as_deref() == Some(collection_id.as_str()) && t.request.id == item_id {
+                        if t.collection_id.as_deref() == Some(collection_id.as_str())
+                            && t.request.id == item_id
+                        {
                             t.request.name = name.clone();
                             t.baseline.name = name.clone();
                         }
@@ -747,13 +878,16 @@ impl RustmanApp {
     // ------------------------------------------------------------ import / export
 
     fn export_collection(&mut self, id: &str) {
-        let Some(c) = self.ws.collections.iter().find(|c| c.id == id) else { return };
+        let Some(c) = self.ws.collections.iter().find(|c| c.id == id) else {
+            return;
+        };
         let file_name = format!("{}.postman_collection.json", sanitize_file_name(&c.name));
         let json = postman::export_collection(c);
-        if let Some(path) = crate::automation::save_file(rfd::FileDialog::new()
-            .set_file_name(file_name)
-            .add_filter("Postman Collection v2.1", &["json"]))
-        {
+        if let Some(path) = crate::automation::save_file(
+            rfd::FileDialog::new()
+                .set_file_name(file_name)
+                .add_filter("Postman Collection v2.1", &["json"]),
+        ) {
             match std::fs::write(&path, json) {
                 Ok(()) => self.toast(ToastKind::Info, format!("Exported to {}", path.display())),
                 Err(e) => self.toast(ToastKind::Error, format!("Export failed: {e}")),
@@ -763,7 +897,10 @@ impl RustmanApp {
 
     fn export_environment(&mut self, id: Option<&str>) {
         let (name, json) = match id {
-            None => ("Globals".to_string(), postman::export_globals(&self.ws.envs.globals)),
+            None => (
+                "Globals".to_string(),
+                postman::export_globals(&self.ws.envs.globals),
+            ),
             Some(id) => match self.ws.envs.environments.iter().find(|e| e.id == id) {
                 Some(e) => (e.name.clone(), postman::export_environment(e)),
                 None => return,
@@ -774,7 +911,11 @@ impl RustmanApp {
             Some(_) => ("postman_environment", "Postman Environment"),
         };
         let file_name = format!("{}.{suffix}.json", sanitize_file_name(&name));
-        if let Some(path) = crate::automation::save_file(rfd::FileDialog::new().set_file_name(file_name).add_filter(filter, &["json"])) {
+        if let Some(path) = crate::automation::save_file(
+            rfd::FileDialog::new()
+                .set_file_name(file_name)
+                .add_filter(filter, &["json"]),
+        ) {
             match std::fs::write(&path, json) {
                 Ok(()) => self.toast(ToastKind::Info, format!("Exported to {}", path.display())),
                 Err(e) => self.toast(ToastKind::Error, format!("Export failed: {e}")),
@@ -783,9 +924,9 @@ impl RustmanApp {
     }
 
     fn import_environment_file(&mut self) {
-        let Some(path) = crate::automation::pick_file(rfd::FileDialog::new()
-            .add_filter("Postman Environment / Globals", &["json"]))
-        else {
+        let Some(path) = crate::automation::pick_file(
+            rfd::FileDialog::new().add_filter("Postman Environment / Globals", &["json"]),
+        ) else {
             return;
         };
         match std::fs::read_to_string(&path) {
@@ -793,7 +934,10 @@ impl RustmanApp {
                 Ok(imp) => self.add_imported_variables(imp),
                 Err(e) => self.toast(ToastKind::Error, format!("Import failed: {e}")),
             },
-            Err(e) => self.toast(ToastKind::Error, format!("Could not read {}: {e}", path.display())),
+            Err(e) => self.toast(
+                ToastKind::Error,
+                format!("Could not read {}: {e}", path.display()),
+            ),
         }
     }
 
@@ -811,7 +955,10 @@ impl RustmanApp {
                 }
                 self.envs_dirty = true;
                 self.sidebar = SidebarSection::Environments;
-                self.toast(ToastKind::Info, format!("Imported {count} global variables"));
+                self.toast(
+                    ToastKind::Info,
+                    format!("Imported {count} global variables"),
+                );
             }
             postman::VariableScope::Environment => {
                 // Importing the same file twice must not clash ids.
@@ -822,8 +969,15 @@ impl RustmanApp {
                 self.ws.envs.environments.push(env);
                 self.envs_dirty = true;
                 self.sidebar = SidebarSection::Environments;
-                self.toast(ToastKind::Info, format!("Imported environment \"{name}\" ({count} variables)"));
-                if let Some(i) = self.tabs.iter().position(|t| matches!(&t.kind, TabKind::Environment(Some(e)) if *e == id)) {
+                self.toast(
+                    ToastKind::Info,
+                    format!("Imported environment \"{name}\" ({count} variables)"),
+                );
+                if let Some(i) = self
+                    .tabs
+                    .iter()
+                    .position(|t| matches!(&t.kind, TabKind::Environment(Some(e)) if *e == id))
+                {
                     self.active = i;
                 } else {
                     self.active = self.push_tab(TabKind::Environment(Some(id)));
@@ -833,14 +987,17 @@ impl RustmanApp {
     }
 
     fn import_file(&mut self) {
-        let Some(path) = crate::automation::pick_file(rfd::FileDialog::new()
-            .add_filter("Postman Collection / Environment", &["json"]))
-        else {
+        let Some(path) = crate::automation::pick_file(
+            rfd::FileDialog::new().add_filter("Postman Collection / Environment", &["json"]),
+        ) else {
             return;
         };
         match std::fs::read_to_string(&path) {
             Ok(text) => self.import_text(&text),
-            Err(e) => self.toast(ToastKind::Error, format!("Could not read {}: {e}", path.display())),
+            Err(e) => self.toast(
+                ToastKind::Error,
+                format!("Could not read {}: {e}", path.display()),
+            ),
         }
     }
 
@@ -859,7 +1016,9 @@ impl RustmanApp {
             }
             return;
         }
-        if serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| postman::is_variables_file(&v)) {
+        if serde_json::from_str::<serde_json::Value>(text)
+            .is_ok_and(|v| postman::is_variables_file(&v))
+        {
             match postman::import_environment(text) {
                 Ok(imp) => {
                     self.dialog = None;
@@ -882,7 +1041,10 @@ impl RustmanApp {
                 self.collections_dirty = true;
                 self.sidebar = SidebarSection::Collections;
                 self.dialog = None;
-                self.toast(ToastKind::Info, format!("Imported \"{name}\" ({count} requests)"));
+                self.toast(
+                    ToastKind::Info,
+                    format!("Imported \"{name}\" ({count} requests)"),
+                );
             }
             Err(e) => self.set_import_error(e.to_string()),
         }
@@ -921,8 +1083,15 @@ impl RustmanApp {
             t.find.focus = true;
         }
         if send {
-            let perf = self.tabs.get(self.active).is_some_and(|t| t.perf().is_some());
-            self.actions.push(if perf { Action::StartLoad(self.active) } else { Action::Send(self.active) });
+            let perf = self
+                .tabs
+                .get(self.active)
+                .is_some_and(|t| t.perf().is_some());
+            self.actions.push(if perf {
+                Action::StartLoad(self.active)
+            } else {
+                Action::Send(self.active)
+            });
         }
         if save {
             self.actions.push(Action::Save(self.active));
@@ -939,9 +1108,19 @@ impl RustmanApp {
 pub fn sanitize_file_name(name: &str) -> String {
     let s: String = name
         .chars()
-        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' || c == ' ' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == '_' || c == ' ' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
-    if s.trim().is_empty() { "collection".into() } else { s.trim().to_string() }
+    if s.trim().is_empty() {
+        "collection".into()
+    } else {
+        s.trim().to_string()
+    }
 }
 
 impl eframe::App for RustmanApp {
@@ -976,7 +1155,12 @@ impl eframe::App for RustmanApp {
         if self.last_session_save.elapsed() > Duration::from_secs(2) {
             self.save_session();
         }
-        if self.tabs.iter().any(|t| t.request().is_some_and(|r| r.in_flight.is_some())) || !self.toasts.is_empty() {
+        if self
+            .tabs
+            .iter()
+            .any(|t| t.request().is_some_and(|r| r.in_flight.is_some()))
+            || !self.toasts.is_empty()
+        {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
     }
@@ -1040,7 +1224,10 @@ mod tests {
             matches!(app.dialog, Some(Dialog::SaveAs { tab, close_after: true, .. }) if tab == idx),
             "unsaved request opens Save As set to close afterwards"
         );
-        assert!(app.tabs.len() > idx, "tab stays open until Save As completes");
+        assert!(
+            app.tabs.len() > idx,
+            "tab stays open until Save As completes"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1077,14 +1264,26 @@ mod tests {
         app.import_text(env);
         app.import_text(env);
         assert_eq!(app.ws.envs.environments.len(), 2);
-        assert_ne!(app.ws.envs.environments[0].id, app.ws.envs.environments[1].id, "re-import gets a new id");
-        assert!(matches!(&app.tabs[app.active].kind, TabKind::Environment(Some(_))));
+        assert_ne!(
+            app.ws.envs.environments[0].id, app.ws.envs.environments[1].id,
+            "re-import gets a new id"
+        );
+        assert!(matches!(
+            &app.tabs[app.active].kind,
+            TabKind::Environment(Some(_))
+        ));
 
         app.ws.envs.globals.push(KeyValue::new("token", "old"));
         let globals = r#"{"name":"Globals","values":[{"key":"token","value":"new","enabled":true},
             {"key":"extra","value":"1","enabled":true}],"_postman_variable_scope":"globals"}"#;
         app.import_text(globals);
-        let g: Vec<(&str, &str)> = app.ws.envs.globals.iter().map(|v| (v.key.as_str(), v.value.as_str())).collect();
+        let g: Vec<(&str, &str)> = app
+            .ws
+            .envs
+            .globals
+            .iter()
+            .map(|v| (v.key.as_str(), v.value.as_str()))
+            .collect();
         assert_eq!(g, vec![("token", "new"), ("extra", "1")]);
         assert!(app.envs_dirty);
         let _ = std::fs::remove_dir_all(dir);

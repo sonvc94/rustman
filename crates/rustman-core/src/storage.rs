@@ -166,7 +166,8 @@ mod tests {
         let store = temp_store("ws");
         let mut ws = Workspace::default();
         let mut c = Collection::new("C");
-        c.items.push(Item::Request(Request::new(Method::Get, "http://h/")));
+        c.items
+            .push(Item::Request(Request::new(Method::Get, "http://h/")));
         ws.collections.push(c);
         let mut env = Environment::new("Dev");
         env.variables.push(KeyValue::new("host", "dev.local"));
@@ -186,7 +187,10 @@ mod tests {
         assert_eq!(back.collections, ws.collections);
         assert_eq!(back.envs, ws.envs);
         assert_eq!(back.history, ws.history);
-        assert_eq!(back.var_context(None).apply("{{host}}-{{g}}"), "dev.local-1");
+        assert_eq!(
+            back.var_context(None).apply("{{host}}-{{g}}"),
+            "dev.local-1"
+        );
         let _ = std::fs::remove_dir_all(store.root());
     }
 

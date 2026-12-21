@@ -12,17 +12,62 @@ pub enum CurlError {
 
 /// Flags that take no argument and are ignored.
 const IGNORED_FLAGS: &[&str] = &[
-    "-L", "--location", "-k", "--insecure", "-s", "--silent", "-S", "--show-error", "-v",
-    "--verbose", "-i", "--include", "--compressed", "-f", "--fail", "--http1.0", "--http1.1",
-    "--http2", "--http2-prior-knowledge", "-N", "--no-buffer", "-#", "--progress-bar", "-g",
-    "--globoff", "-sS", "-Ss", "-sL", "-Ls", "-kL", "-Lk",
+    "-L",
+    "--location",
+    "-k",
+    "--insecure",
+    "-s",
+    "--silent",
+    "-S",
+    "--show-error",
+    "-v",
+    "--verbose",
+    "-i",
+    "--include",
+    "--compressed",
+    "-f",
+    "--fail",
+    "--http1.0",
+    "--http1.1",
+    "--http2",
+    "--http2-prior-knowledge",
+    "-N",
+    "--no-buffer",
+    "-#",
+    "--progress-bar",
+    "-g",
+    "--globoff",
+    "-sS",
+    "-Ss",
+    "-sL",
+    "-Ls",
+    "-kL",
+    "-Lk",
 ];
 
 /// Flags that take an argument which is ignored.
 const IGNORED_WITH_ARG: &[&str] = &[
-    "-o", "--output", "-m", "--max-time", "--connect-timeout", "-x", "--proxy", "--retry",
-    "-w", "--write-out", "--cacert", "--cert", "-E", "--key", "--resolve", "-c", "--cookie-jar",
-    "--limit-rate", "--max-redirs", "-T", "--upload-file",
+    "-o",
+    "--output",
+    "-m",
+    "--max-time",
+    "--connect-timeout",
+    "-x",
+    "--proxy",
+    "--retry",
+    "-w",
+    "--write-out",
+    "--cacert",
+    "--cert",
+    "-E",
+    "--key",
+    "--resolve",
+    "-c",
+    "--cookie-jar",
+    "--limit-rate",
+    "--max-redirs",
+    "-T",
+    "--upload-file",
 ];
 
 /// Parses a cURL command into a request.
@@ -37,7 +82,10 @@ pub fn parse_curl(command: &str) -> Result<Request, CurlError> {
         .replace("`\n", " ");
     let tokens = shell_words::split(joined.trim()).map_err(|e| CurlError::Syntax(e.to_string()))?;
     let mut it = tokens.into_iter().peekable();
-    if it.peek().is_some_and(|t| t == "curl" || t.ends_with("/curl") || t.eq_ignore_ascii_case("curl.exe")) {
+    if it
+        .peek()
+        .is_some_and(|t| t == "curl" || t.ends_with("/curl") || t.eq_ignore_ascii_case("curl.exe"))
+    {
         it.next();
     }
 
@@ -75,10 +123,15 @@ pub fn parse_curl(command: &str) -> Result<Request, CurlError> {
                     headers.push(KeyValue::new(k.trim(), v.trim()));
                 }
             }
-            "-d" | "--data" | "--data-ascii" | "--data-raw" | "--data-binary" => data.push(arg(&mut it)),
+            "-d" | "--data" | "--data-ascii" | "--data-raw" | "--data-binary" => {
+                data.push(arg(&mut it))
+            }
             "--json" => {
                 data.push(arg(&mut it));
-                if !headers.iter().any(|h| h.key.eq_ignore_ascii_case("content-type")) {
+                if !headers
+                    .iter()
+                    .any(|h| h.key.eq_ignore_ascii_case("content-type"))
+                {
                     headers.push(KeyValue::new("Content-Type", "application/json"));
                 }
                 if !headers.iter().any(|h| h.key.eq_ignore_ascii_case("accept")) {
@@ -153,9 +206,14 @@ pub fn parse_curl(command: &str) -> Result<Request, CurlError> {
     if !form.is_empty() {
         req.body = Body::form_data(form);
         // curl sets the boundary itself; a copied Content-Type would break it.
-        headers.retain(|h| !h.key.eq_ignore_ascii_case("content-type") || !h.value.contains("multipart"));
+        headers.retain(|h| {
+            !h.key.eq_ignore_ascii_case("content-type") || !h.value.contains("multipart")
+        });
     } else if !urlencode.is_empty() {
-        let mut fields: Vec<KeyValue> = data.iter().flat_map(|d| crate::urlparams::parse_query(d)).collect();
+        let mut fields: Vec<KeyValue> = data
+            .iter()
+            .flat_map(|d| crate::urlparams::parse_query(d))
+            .collect();
         fields.extend(urlencode);
         req.body = Body::urlencoded(fields);
     } else if !data.is_empty() {
@@ -203,9 +261,10 @@ fn takes_arg(short: &str) -> bool {
 
 fn looks_like_form(text: &str) -> bool {
     !text.is_empty()
-        && text
-            .split('&')
-            .all(|p| p.split_once('=').is_some_and(|(k, _)| !k.is_empty() && !k.contains(char::is_whitespace)))
+        && text.split('&').all(|p| {
+            p.split_once('=')
+                .is_some_and(|(k, _)| !k.is_empty() && !k.contains(char::is_whitespace))
+        })
 }
 
 #[cfg(test)]
@@ -239,20 +298,30 @@ mod tests {
         let r = parse_curl("curl https://x.test -d a=1 -d b=2").unwrap();
         assert_eq!(r.method, Method::Post);
         assert_eq!(r.body.mode, BodyMode::UrlEncoded);
-        assert_eq!(r.body.urlencoded, vec![KeyValue::new("a", "1"), KeyValue::new("b", "2")]);
+        assert_eq!(
+            r.body.urlencoded,
+            vec![KeyValue::new("a", "1"), KeyValue::new("b", "2")]
+        );
     }
 
     #[test]
     fn curl_import_forms_get_mode_and_attached_flags() {
-        let r = parse_curl("curl -XPUT --url=https://x.test/up -F name=cat -F 'file=@/tmp/a b.png;type=image/png'").unwrap();
+        let r = parse_curl(
+            "curl -XPUT --url=https://x.test/up -F name=cat -F 'file=@/tmp/a b.png;type=image/png'",
+        )
+        .unwrap();
         assert_eq!(r.method, Method::Put);
         assert_eq!(r.url, "https://x.test/up");
         assert_eq!(
             r.body.form_data,
-            vec![FormField::text("name", "cat"), FormField::file("file", "/tmp/a b.png")]
+            vec![
+                FormField::text("name", "cat"),
+                FormField::file("file", "/tmp/a b.png")
+            ]
         );
 
-        let r = parse_curl("curl -G https://x.test/s?x=0 -d q=rust --data-urlencode 'n=a b'").unwrap();
+        let r =
+            parse_curl("curl -G https://x.test/s?x=0 -d q=rust --data-urlencode 'n=a b'").unwrap();
         assert_eq!(r.method, Method::Get);
         assert_eq!(r.url, "https://x.test/s?x=0&q=rust&n=a b");
         assert_eq!(r.body.mode, BodyMode::None);
@@ -264,6 +333,9 @@ mod tests {
         assert_eq!(r.url, "https://x.test");
         assert_eq!(r.headers, vec![KeyValue::new("Accept", "text/plain")]);
         assert_eq!(parse_curl("curl -H 'A: b'"), Err(CurlError::MissingUrl));
-        assert!(matches!(parse_curl("curl 'unterminated"), Err(CurlError::Syntax(_))));
+        assert!(matches!(
+            parse_curl("curl 'unterminated"),
+            Err(CurlError::Syntax(_))
+        ));
     }
 }

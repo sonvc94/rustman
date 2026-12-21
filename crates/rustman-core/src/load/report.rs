@@ -56,7 +56,10 @@ fn chart(title: &str, unit: &str, series: &[TimePoint], lines: &[Line]) -> Strin
         );
     }
     for (_, color, f) in lines {
-        let pts: Vec<String> = series.iter().map(|p| format!("{:.1},{:.1}", x(p.t), y(f(p)))).collect();
+        let pts: Vec<String> = series
+            .iter()
+            .map(|p| format!("{:.1},{:.1}", x(p.t), y(f(p))))
+            .collect();
         let _ = write!(
             o,
             "<polyline fill=\"none\" stroke=\"{color}\" stroke-width=\"2\" points=\"{}\"/>",
@@ -65,7 +68,11 @@ fn chart(title: &str, unit: &str, series: &[TimePoint], lines: &[Line]) -> Strin
     }
     o.push_str("</svg><div class=\"legend\">");
     for (name, color, _) in lines {
-        let _ = write!(o, "<span><i style=\"background:{color}\"></i>{}</span>", esc(name));
+        let _ = write!(
+            o,
+            "<span><i style=\"background:{color}\"></i>{}</span>",
+            esc(name)
+        );
     }
     o.push_str("</div></div>");
     o
@@ -122,7 +129,11 @@ impl LoadSummary {
             self.started_at.format("%Y-%m-%d %H:%M:%S UTC"),
             esc(&self.options.profile.describe()),
             self.duration_secs,
-            if self.stopped { " · stopped early" } else { "" }
+            if self.stopped {
+                " · stopped early"
+            } else {
+                ""
+            }
         );
         if let Some(e) = &self.error {
             let _ = write!(o, "<p class=\"error\">Error: {}</p>", esc(e));
@@ -143,7 +154,10 @@ impl LoadSummary {
         ];
         o.push_str("<section class=\"cards\">");
         for (k, v) in cards {
-            let _ = write!(o, "<div class=\"card\"><div class=\"k\">{k}</div><div class=\"v\">{v}</div></div>");
+            let _ = write!(
+                o,
+                "<div class=\"card\"><div class=\"k\">{k}</div><div class=\"v\">{v}</div></div>"
+            );
         }
         o.push_str("</section>");
 
@@ -152,7 +166,10 @@ impl LoadSummary {
             "Virtual users & requests/s",
             "",
             &self.series,
-            &[("VUs", "#8e5cd9", |p| p.vus as f64), ("Requests/s", "#f26b3a", |p| p.rps)],
+            &[
+                ("VUs", "#8e5cd9", |p| p.vus as f64),
+                ("Requests/s", "#f26b3a", |p| p.rps),
+            ],
         ));
         o.push_str(&chart(
             "Response time",
@@ -160,11 +177,18 @@ impl LoadSummary {
             &self.series,
             &[("p50", "#2f80ed", |p| p.p50), ("p95", "#e04f8a", |p| p.p95)],
         ));
-        o.push_str(&chart("Error rate", "%", &self.series, &[("Errors %", "#c42b1c", |p| p.error_rate)]));
+        o.push_str(&chart(
+            "Error rate",
+            "%",
+            &self.series,
+            &[("Errors %", "#c42b1c", |p| p.error_rate)],
+        ));
         o.push_str("</section>");
 
         if !self.thresholds.is_empty() {
-            o.push_str("<h2>Thresholds</h2><table><tr><th></th><th>Threshold</th><th>Actual</th></tr>");
+            o.push_str(
+                "<h2>Thresholds</h2><table><tr><th></th><th>Threshold</th><th>Actual</th></tr>",
+            );
             for t in &self.thresholds {
                 let _ = write!(
                     o,
@@ -191,7 +215,8 @@ impl LoadSummary {
 
         o.push_str("<h2>Requests</h2><table><tr><th>Request</th><th>Reqs</th><th>Failed</th><th>Req/s</th><th>min</th><th>avg</th><th>med</th><th>p(90)</th><th>p(95)</th><th>p(99)</th><th>max</th><th>Statuses</th></tr>");
         for s in &self.steps {
-            let statuses: Vec<String> = s.statuses.iter().map(|(c, n)| format!("{c}×{n}")).collect();
+            let statuses: Vec<String> =
+                s.statuses.iter().map(|(c, n)| format!("{c}×{n}")).collect();
             let _ = write!(
                 o,
                 "<tr><td><b>{}</b> {}<div class=\"muted small\">{}</div></td><td>{}</td><td>{}</td><td>{}</td>{}<td>{}</td></tr>",
@@ -205,7 +230,11 @@ impl LoadSummary {
                 esc(&statuses.join(" "))
             );
             for (e, n) in s.errors.iter().take(5) {
-                let _ = write!(o, "<tr><td colspan=\"12\" class=\"bad small\">×{n} {}</td></tr>", esc(e));
+                let _ = write!(
+                    o,
+                    "<tr><td colspan=\"12\" class=\"bad small\">×{n} {}</td></tr>",
+                    esc(e)
+                );
             }
         }
         o.push_str("</table>");

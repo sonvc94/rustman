@@ -31,7 +31,10 @@ fn options(profile: LoadProfile) -> LoadOptions {
 }
 
 fn all(check: Check) -> CheckRule {
-    CheckRule { request_id: None, check }
+    CheckRule {
+        request_id: None,
+        check,
+    }
 }
 
 fn th(s: &str) -> Threshold {
@@ -58,7 +61,9 @@ async fn constant_vus_counts_are_consistent() {
     o.think_time_ms = 50;
     o.checks = vec![
         all(Check::StatusEquals { status: 200 }),
-        all(Check::BodyContains { text: "\"method\"".into() }),
+        all(Check::BodyContains {
+            text: "\"method\"".into(),
+        }),
     ];
     o.thresholds = vec![th("error_rate<1%"), th("checks>99%")];
     let s = run_test(scenario(&[server.url("/echo")]), o).await;
@@ -72,11 +77,23 @@ async fn constant_vus_counts_are_consistent() {
     assert_eq!(s.checks_passed, 2 * s.requests);
     assert_eq!(s.checks_failed, 0);
     // Each VU sleeps 50 ms per iteration: at most ~30 iterations per VU in 1.5 s.
-    assert!(s.requests >= 25 && s.requests <= 5 * 31, "requests = {}", s.requests);
-    assert!(s.duration_secs >= 1.5 && s.duration_secs < 3.0, "{}", s.duration_secs);
+    assert!(
+        s.requests >= 25 && s.requests <= 5 * 31,
+        "requests = {}",
+        s.requests
+    );
+    assert!(
+        s.duration_secs >= 1.5 && s.duration_secs < 3.0,
+        "{}",
+        s.duration_secs
+    );
     assert!((s.rps - s.requests as f64 / s.duration_secs).abs() < 1e-9);
     assert!(s.data_sent > 0 && s.data_received > 0);
-    assert!(s.duration.min > 0.0 && s.duration.min <= s.duration.med && s.duration.med <= s.duration.p95);
+    assert!(
+        s.duration.min > 0.0
+            && s.duration.min <= s.duration.med
+            && s.duration.med <= s.duration.p95
+    );
     assert!(s.duration.p95 <= s.duration.p99 && s.duration.p99 <= s.duration.max);
     assert!(s.ttfb.avg <= s.duration.avg);
     assert!(!s.series.is_empty());
@@ -92,17 +109,31 @@ async fn constant_vus_counts_are_consistent() {
             })
             .sum()
     };
-    assert!((series_reqs - s.requests as f64).abs() < 0.5, "series sums to {series_reqs}");
+    assert!(
+        (series_reqs - s.requests as f64).abs() < 0.5,
+        "series sums to {series_reqs}"
+    );
     assert!(s.passed, "{:?}", s.thresholds);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn fixed_iterations_run_exactly_n_with_errors_and_checks() {
     let server = TestServer::start().await.unwrap();
-    let mut o = options(LoadProfile::Iterations { vus: 4, iterations: 37 });
+    let mut o = options(LoadProfile::Iterations {
+        vus: 4,
+        iterations: 37,
+    });
     o.checks = vec![all(Check::StatusEquals { status: 200 })];
-    o.thresholds = vec![th("error_rate<60%"), th("checks>=50%"), th("error_rate<10%")];
-    let s = run_test(scenario(&[server.url("/echo"), server.url("/status/404")]), o).await;
+    o.thresholds = vec![
+        th("error_rate<60%"),
+        th("checks>=50%"),
+        th("error_rate<10%"),
+    ];
+    let s = run_test(
+        scenario(&[server.url("/echo"), server.url("/status/404")]),
+        o,
+    )
+    .await;
 
     assert_eq!(s.iterations, 37);
     assert_eq!(s.requests, 74);
@@ -111,8 +142,14 @@ async fn fixed_iterations_run_exactly_n_with_errors_and_checks() {
     assert_eq!(s.vus_max, 4);
     assert_eq!(s.steps[0].statuses, vec![(200, 37)]);
     assert_eq!(s.steps[1].statuses, vec![(404, 37)]);
-    assert_eq!((s.steps[0].checks[0].passes, s.steps[0].checks[0].fails), (37, 0));
-    assert_eq!((s.steps[1].checks[0].passes, s.steps[1].checks[0].fails), (0, 37));
+    assert_eq!(
+        (s.steps[0].checks[0].passes, s.steps[0].checks[0].fails),
+        (37, 0)
+    );
+    assert_eq!(
+        (s.steps[1].checks[0].passes, s.steps[1].checks[0].fails),
+        (0, 37)
+    );
     assert_eq!((s.checks_passed, s.checks_failed), (37, 37));
     let passed: Vec<bool> = s.thresholds.iter().map(|t| t.passed).collect();
     assert_eq!(passed, vec![true, true, false]);
@@ -123,9 +160,16 @@ async fn fixed_iterations_run_exactly_n_with_errors_and_checks() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn latency_percentiles_reflect_server_delay() {
     let server = TestServer::start().await.unwrap();
-    let mut o = options(LoadProfile::Iterations { vus: 2, iterations: 20 });
+    let mut o = options(LoadProfile::Iterations {
+        vus: 2,
+        iterations: 20,
+    });
     o.thresholds = vec![th("p95<50"), th("p(95)<5000"), th("med>=20")];
-    let s = run_test(scenario(&[server.url("/delay/20"), server.url("/delay/80")]), o).await;
+    let s = run_test(
+        scenario(&[server.url("/delay/20"), server.url("/delay/80")]),
+        o,
+    )
+    .await;
 
     assert_eq!(s.requests, 40);
     let fast = &s.steps[0].duration;
@@ -149,9 +193,18 @@ async fn ramping_stages_follow_targets() {
     let mut o = options(LoadProfile::RampingVus {
         start_vus: 0,
         stages: vec![
-            Stage { duration_ms: 1000, target: 4 },
-            Stage { duration_ms: 1000, target: 4 },
-            Stage { duration_ms: 1000, target: 0 },
+            Stage {
+                duration_ms: 1000,
+                target: 4,
+            },
+            Stage {
+                duration_ms: 1000,
+                target: 4,
+            },
+            Stage {
+                duration_ms: 1000,
+                target: 0,
+            },
         ],
     });
     o.think_time_ms = 20;
@@ -161,10 +214,18 @@ async fn ramping_stages_follow_targets() {
     assert_eq!(s.vus_max, 4);
     assert_eq!(s.requests, s.iterations);
     assert_eq!(s.failed, 0);
-    assert!(s.duration_secs >= 3.0 && s.duration_secs < 4.5, "{}", s.duration_secs);
+    assert!(
+        s.duration_secs >= 3.0 && s.duration_secs < 4.5,
+        "{}",
+        s.duration_secs
+    );
     let vus: Vec<(f64, u32)> = s.series.iter().map(|p| (p.t, p.vus)).collect();
     // Full load during the plateau, ramped down at the end.
-    let plateau = s.series.iter().find(|p| p.t > 1.5 && p.t < 2.5).expect("plateau point");
+    let plateau = s
+        .series
+        .iter()
+        .find(|p| p.t > 1.5 && p.t < 2.5)
+        .expect("plateau point");
     assert_eq!(plateau.vus, 4, "{vus:?}");
     assert!(s.series.last().unwrap().vus <= 1, "{vus:?}");
     assert!(s.series.iter().all(|p| p.vus <= 4));
@@ -203,7 +264,10 @@ async fn stop_ends_the_run_early() {
     assert!(live.requests > 0);
     assert_eq!(ctl.phase(), Phase::Running);
     ctl.stop();
-    let s = tokio::time::timeout(Duration::from_secs(5), task).await.expect("stops quickly").unwrap();
+    let s = tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .expect("stops quickly")
+        .unwrap();
     assert!(s.stopped);
     assert!(s.duration_secs < 5.0);
     assert!(s.requests >= live.requests);
@@ -213,12 +277,18 @@ async fn stop_ends_the_run_early() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn timeouts_count_as_failed_requests() {
     let server = TestServer::start().await.unwrap();
-    let mut o = options(LoadProfile::Iterations { vus: 2, iterations: 2 });
+    let mut o = options(LoadProfile::Iterations {
+        vus: 2,
+        iterations: 2,
+    });
     o.timeout_ms = Some(100);
     o.checks = vec![all(Check::ResponseTimeBelow { ms: 1000 })];
     let s = run_test(scenario(&[server.url("/delay/1000")]), o).await;
     assert_eq!((s.requests, s.failed), (2, 2));
-    assert_eq!(s.steps[0].errors, vec![("Request timed out".to_string(), 2)]);
+    assert_eq!(
+        s.steps[0].errors,
+        vec![("Request timed out".to_string(), 2)]
+    );
     assert_eq!(s.checks_failed, 2);
 }
 
@@ -237,7 +307,8 @@ fn cli_exits_by_threshold_result() {
     std::fs::create_dir_all(&dir).unwrap();
     let mut c = Collection::new("CLI");
     c.variables.push(KeyValue::new("base", server.url("")));
-    c.items.push(Item::Request(Request::new(Method::Get, "{{base}}/echo")));
+    c.items
+        .push(Item::Request(Request::new(Method::Get, "{{base}}/echo")));
     let file = dir.join("c.json");
     std::fs::write(&file, postman::export_collection(&c)).unwrap();
     let html = dir.join("r.html");
@@ -264,8 +335,12 @@ fn cli_exits_by_threshold_result() {
         .collect()
     };
     assert_eq!(cli::main(&args("error_rate<1%")), 0);
-    let saved: LoadSummary = serde_json::from_str(&std::fs::read_to_string(&json).unwrap()).unwrap();
-    assert_eq!((saved.requests, saved.iterations, saved.checks_passed), (10, 10, 10));
+    let saved: LoadSummary =
+        serde_json::from_str(&std::fs::read_to_string(&json).unwrap()).unwrap();
+    assert_eq!(
+        (saved.requests, saved.iterations, saved.checks_passed),
+        (10, 10, 10)
+    );
     assert!(std::fs::read_to_string(&html).unwrap().contains("<svg"));
     assert_eq!(cli::main(&args("p95<0.001")), cli::EXIT_THRESHOLDS_FAILED);
     assert_eq!(cli::main(&["missing.json".to_string()]), 1);
@@ -279,22 +354,38 @@ async fn dynamic_variables_are_fresh_per_iteration() {
     let server = TestServer::start().await.unwrap();
     let s = run_test(
         scenario(&[server.url("/echo?id={{$guid}}&n={{$randomInt}}")]),
-        options(LoadProfile::Iterations { vus: 2, iterations: 8 }),
+        options(LoadProfile::Iterations {
+            vus: 2,
+            iterations: 8,
+        }),
     )
     .await;
-    assert!(s.error.is_none() && s.warnings.is_empty(), "{:?} {:?}", s.error, s.warnings);
+    assert!(
+        s.error.is_none() && s.warnings.is_empty(),
+        "{:?} {:?}",
+        s.error,
+        s.warnings
+    );
     assert_eq!(s.requests, 8);
     let paths = server.seen_paths();
     assert_eq!(paths.len(), 8);
     let unique: std::collections::BTreeSet<&String> = paths.iter().collect();
     assert_eq!(unique.len(), 8, "{paths:?}");
-    assert!(paths.iter().all(|p| !p.contains("%7B%7B") && !p.contains("{{")), "{paths:?}");
+    assert!(
+        paths
+            .iter()
+            .all(|p| !p.contains("%7B%7B") && !p.contains("{{")),
+        "{paths:?}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn load_run_applies_request_settings() {
     let tls = common::TlsServer::start();
-    let mut o = options(LoadProfile::Iterations { vus: 1, iterations: 3 });
+    let mut o = options(LoadProfile::Iterations {
+        vus: 1,
+        iterations: 3,
+    });
     o.checks = vec![all(Check::StatusEquals { status: 200 })];
     let run_with = |settings: RequestSettings| {
         let test = LoadTest {
@@ -306,9 +397,20 @@ async fn load_run_applies_request_settings() {
         run(test, RunControl::new())
     };
     let strict = run_with(RequestSettings::default()).await;
-    assert_eq!((strict.requests, strict.failed), (3, 3), "self-signed certificate rejected");
-    let insecure = run_with(RequestSettings { verify_ssl: false, ..Default::default() }).await;
-    assert_eq!((insecure.requests, insecure.failed, insecure.checks_passed), (3, 0, 3));
+    assert_eq!(
+        (strict.requests, strict.failed),
+        (3, 3),
+        "self-signed certificate rejected"
+    );
+    let insecure = run_with(RequestSettings {
+        verify_ssl: false,
+        ..Default::default()
+    })
+    .await;
+    assert_eq!(
+        (insecure.requests, insecure.failed, insecure.checks_passed),
+        (3, 0, 3)
+    );
 
     // Redirect settings reach the VUs too.
     let server = TestServer::start().await.unwrap();
@@ -316,7 +418,11 @@ async fn load_run_applies_request_settings() {
         scenario: scenario(&[server.url("/redirect")]),
         options: o.clone(),
         vars: VarContext::new(),
-        engine: RequestSettings { follow_redirects: false, ..Default::default() }.engine_options(),
+        engine: RequestSettings {
+            follow_redirects: false,
+            ..Default::default()
+        }
+        .engine_options(),
     };
     let s = run(test, RunControl::new()).await;
     assert_eq!(s.steps[0].statuses, vec![(302, 3)]);

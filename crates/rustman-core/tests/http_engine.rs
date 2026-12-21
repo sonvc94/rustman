@@ -23,7 +23,8 @@ async fn executes_get_with_resolved_variables_params_headers_and_auth() {
     ]);
     let mut req = Request::new(Method::Get, "{{base}}/echo?search={{q}}");
     req.headers.push(KeyValue::new("X-Custom", "{{q}}-header"));
-    req.headers.push(KeyValue::new("X-Disabled", "1").disabled());
+    req.headers
+        .push(KeyValue::new("X-Disabled", "1").disabled());
     req.auth = Auth::bearer("{{token}}");
 
     let resp = engine().send(&req, &vars).await.expect("response");
@@ -56,11 +57,17 @@ async fn executes_post_bodies() {
     assert_eq!(e["headers"]["content-type"], "application/json");
 
     req.method = Method::Put;
-    req.body = Body::urlencoded(vec![KeyValue::new("a", "1 2"), KeyValue::new("b", "{{name}}")]);
+    req.body = Body::urlencoded(vec![
+        KeyValue::new("a", "1 2"),
+        KeyValue::new("b", "{{name}}"),
+    ]);
     let e = echo(&eng.send(&req, &vars).await.unwrap());
     assert_eq!(e["method"], "PUT");
     assert_eq!(e["body"], "a=1+2&b=Ann");
-    assert_eq!(e["headers"]["content-type"], "application/x-www-form-urlencoded");
+    assert_eq!(
+        e["headers"]["content-type"],
+        "application/x-www-form-urlencoded"
+    );
 
     let file = std::env::temp_dir().join(format!("rustman-upload-{}.txt", new_id()));
     std::fs::write(&file, "file-contents-xyz").unwrap();
@@ -71,7 +78,12 @@ async fn executes_post_bodies() {
     ]);
     let e = echo(&eng.send(&req, &vars).await.unwrap());
     let body = e["body"].as_str().unwrap();
-    assert!(e["headers"]["content-type"].as_str().unwrap().starts_with("multipart/form-data; boundary="));
+    assert!(
+        e["headers"]["content-type"]
+            .as_str()
+            .unwrap()
+            .starts_with("multipart/form-data; boundary=")
+    );
     assert!(body.contains("name=\"title\""));
     assert!(body.contains("Ann"));
     assert!(body.contains("name=\"upload\""));
@@ -85,11 +97,20 @@ async fn reports_status_redirects_and_head() {
     let vars = VarContext::new();
     let eng = engine();
 
-    let resp = eng.send(&Request::new(Method::Delete, server.url("/status/418")), &vars).await.unwrap();
+    let resp = eng
+        .send(
+            &Request::new(Method::Delete, server.url("/status/418")),
+            &vars,
+        )
+        .await
+        .unwrap();
     assert_eq!(resp.status, 418);
     assert_eq!(resp.status_text, "I'm a teapot");
 
-    let resp = eng.send(&Request::new(Method::Get, server.url("/redirect")), &vars).await.unwrap();
+    let resp = eng
+        .send(&Request::new(Method::Get, server.url("/redirect")), &vars)
+        .await
+        .unwrap();
     assert_eq!(resp.status, 200);
     assert!(resp.url.ends_with("/echo/redirected"));
 
@@ -98,14 +119,26 @@ async fn reports_status_redirects_and_head() {
         ..Default::default()
     })
     .unwrap();
-    let resp = no_follow.send(&Request::new(Method::Get, server.url("/redirect")), &vars).await.unwrap();
+    let resp = no_follow
+        .send(&Request::new(Method::Get, server.url("/redirect")), &vars)
+        .await
+        .unwrap();
     assert_eq!(resp.status, 302);
 
-    let resp = eng.send(&Request::new(Method::Head, server.url("/echo")), &vars).await.unwrap();
+    let resp = eng
+        .send(&Request::new(Method::Head, server.url("/echo")), &vars)
+        .await
+        .unwrap();
     assert_eq!(resp.status, 200);
     assert!(resp.body.is_empty());
 
-    let resp = eng.send(&Request::new(Method::Options, server.url("/nothing")), &vars).await.unwrap();
+    let resp = eng
+        .send(
+            &Request::new(Method::Options, server.url("/nothing")),
+            &vars,
+        )
+        .await
+        .unwrap();
     assert_eq!(resp.status, 404);
 }
 
@@ -132,18 +165,27 @@ async fn timeout_cancel_and_errors() {
         ..Default::default()
     })
     .unwrap();
-    let err = quick.send(&Request::new(Method::Get, server.url("/slow")), &vars).await.unwrap_err();
+    let err = quick
+        .send(&Request::new(Method::Get, server.url("/slow")), &vars)
+        .await
+        .unwrap_err();
     assert_eq!(err, HttpError::Timeout);
 
     // Cancelling = aborting the task that runs the request.
     let eng = engine();
     let url = server.url("/slow");
-    let task = tokio::spawn(async move { eng.send(&Request::new(Method::Get, url), &VarContext::new()).await });
+    let task = tokio::spawn(async move {
+        eng.send(&Request::new(Method::Get, url), &VarContext::new())
+            .await
+    });
     tokio::time::sleep(Duration::from_millis(50)).await;
     task.abort();
     assert!(task.await.unwrap_err().is_cancelled());
 
-    let err = engine().send(&Request::new(Method::Get, "http://"), &vars).await.unwrap_err();
+    let err = engine()
+        .send(&Request::new(Method::Get, "http://"), &vars)
+        .await
+        .unwrap_err();
     assert!(matches!(err, HttpError::InvalidUrl(_)));
 
     let mut bad = Request::new(Method::Get, server.url("/echo"));
@@ -152,7 +194,10 @@ async fn timeout_cancel_and_errors() {
     assert!(matches!(err, HttpError::InvalidHeader(_)));
 
     // Nothing listens on port 1.
-    let err = engine().send(&Request::new(Method::Get, "http://127.0.0.1:1/"), &vars).await.unwrap_err();
+    let err = engine()
+        .send(&Request::new(Method::Get, "http://127.0.0.1:1/"), &vars)
+        .await
+        .unwrap_err();
     assert!(matches!(err, HttpError::Connect(_)));
 
     let mut missing = Request::new(Method::Post, server.url("/echo"));
@@ -177,29 +222,56 @@ async fn request_settings_apply_timeout_redirects_and_ssl() {
     assert_eq!(defaults.engine_options(), EngineOptions::default());
 
     // Timeout.
-    let quick = with(RequestSettings { timeout_ms: 150, ..Default::default() });
-    assert_eq!(quick.send(&get("/slow"), &vars).await.unwrap_err(), HttpError::Timeout);
-    let resp = with(RequestSettings { timeout_ms: 2_000, ..Default::default() })
-        .send(&get("/delay/50"), &vars)
-        .await
-        .unwrap();
+    let quick = with(RequestSettings {
+        timeout_ms: 150,
+        ..Default::default()
+    });
+    assert_eq!(
+        quick.send(&get("/slow"), &vars).await.unwrap_err(),
+        HttpError::Timeout
+    );
+    let resp = with(RequestSettings {
+        timeout_ms: 2_000,
+        ..Default::default()
+    })
+    .send(&get("/delay/50"), &vars)
+    .await
+    .unwrap();
     assert_eq!(resp.status, 200);
 
     // Redirects: off returns the 302, a limit of 0 refuses to follow, on follows.
-    let off = with(RequestSettings { follow_redirects: false, ..Default::default() });
-    assert_eq!(off.send(&get("/redirect"), &vars).await.unwrap().status, 302);
-    let none = with(RequestSettings { max_redirects: 0, ..Default::default() });
+    let off = with(RequestSettings {
+        follow_redirects: false,
+        ..Default::default()
+    });
+    assert_eq!(
+        off.send(&get("/redirect"), &vars).await.unwrap().status,
+        302
+    );
+    let none = with(RequestSettings {
+        max_redirects: 0,
+        ..Default::default()
+    });
     assert!(none.send(&get("/redirect"), &vars).await.is_err());
     let on = with(RequestSettings::default());
     let resp = on.send(&get("/redirect"), &vars).await.unwrap();
-    assert_eq!((resp.status, resp.url.ends_with("/echo/redirected")), (200, true));
+    assert_eq!(
+        (resp.status, resp.url.ends_with("/echo/redirected")),
+        (200, true)
+    );
 
     // SSL verification against a self-signed certificate.
     let tls = common::TlsServer::start();
     let https = Request::new(Method::Get, tls.url());
     let err = on.send(&https, &vars).await.unwrap_err();
-    assert!(matches!(err, HttpError::Connect(_) | HttpError::Other(_)), "{err:?}");
-    let insecure = with(RequestSettings { verify_ssl: false, ..Default::default() });
+    assert!(
+        matches!(err, HttpError::Connect(_) | HttpError::Other(_)),
+        "{err:?}"
+    );
+    let insecure = with(RequestSettings {
+        verify_ssl: false,
+        ..Default::default()
+    });
     let resp = insecure.send(&https, &vars).await.unwrap();
     assert_eq!((resp.status, resp.body_text().as_str()), (200, "secure"));
 }
@@ -210,7 +282,10 @@ async fn dynamic_variables_are_fresh_per_send() {
     let vars = VarContext::new().with_scope(&[KeyValue::new("id", "{{$guid}}")]);
     let mut req = Request::new(Method::Post, server.url("/echo?id={{id}}&n={{$randomInt}}"));
     req.headers.push(KeyValue::new("X-Ts", "{{$timestamp}}"));
-    req.body = Body::raw(RawLanguage::Json, "{\"email\":\"{{$randomEmail}}\",\"at\":\"{{$isoTimestamp}}\",\"u\":\"{{$randomUUID}}\"}");
+    req.body = Body::raw(
+        RawLanguage::Json,
+        "{\"email\":\"{{$randomEmail}}\",\"at\":\"{{$isoTimestamp}}\",\"u\":\"{{$randomUUID}}\"}",
+    );
     let prepared = prepare(&req, &vars);
     assert!(prepared.dynamic && prepared.unresolved.is_empty());
     assert!(!prepare(&Request::new(Method::Get, server.url("/echo")), &vars).dynamic);
@@ -219,7 +294,13 @@ async fn dynamic_variables_are_fresh_per_send() {
     let a = echo(&eng.send(&req, &vars).await.unwrap());
     let b = echo(&eng.send(&req, &vars).await.unwrap());
     assert_ne!(a["path"], b["path"], "a new {{$guid}} per send");
-    assert!(a["headers"]["x-ts"].as_str().unwrap().parse::<i64>().is_ok());
+    assert!(
+        a["headers"]["x-ts"]
+            .as_str()
+            .unwrap()
+            .parse::<i64>()
+            .is_ok()
+    );
     let body: Value = serde_json::from_str(a["body"].as_str().unwrap()).unwrap();
     assert!(body["email"].as_str().unwrap().contains('@'));
     assert!(!a["body"].as_str().unwrap().contains("{{"));

@@ -95,7 +95,10 @@ async fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<RawReque
         }
     }
     let mut rest = buf[header_end + 4..].to_vec();
-    let body = if let Some(len) = headers.get("content-length").and_then(|v| v.parse::<usize>().ok()) {
+    let body = if let Some(len) = headers
+        .get("content-length")
+        .and_then(|v| v.parse::<usize>().ok())
+    {
         while rest.len() < len {
             let n = stream.read(&mut chunk).await?;
             if n == 0 {
@@ -105,7 +108,10 @@ async fn read_request(stream: &mut TcpStream) -> std::io::Result<Option<RawReque
         }
         rest.truncate(len);
         rest
-    } else if headers.get("transfer-encoding").is_some_and(|v| v.contains("chunked")) {
+    } else if headers
+        .get("transfer-encoding")
+        .is_some_and(|v| v.contains("chunked"))
+    {
         loop {
             if let Some(decoded) = decode_chunked(&rest) {
                 break decoded;
@@ -158,29 +164,48 @@ async fn handle(mut stream: TcpStream, log: Arc<Mutex<Vec<String>>>) -> std::io:
     if let Ok(mut g) = log.lock() {
         g.push(req.path.clone());
     }
-    let (status, reason, ctype, body, extra): (u16, &str, &str, Vec<u8>, String) = if req.path.starts_with("/echo") {
-        let v = serde_json::json!({
-            "method": req.method,
-            "path": req.path,
-            "headers": req.headers,
-            "body": String::from_utf8_lossy(&req.body),
-        });
-        (200, "OK", "application/json", v.to_string().into_bytes(), String::new())
-    } else if let Some(code) = req.path.strip_prefix("/status/") {
-        let code: u16 = code.parse().unwrap_or(500);
-        (code, "Status", "text/plain", Vec::new(), String::new())
-    } else if let Some(ms) = req.path.strip_prefix("/delay/") {
-        let ms: u64 = ms.parse().unwrap_or(0);
-        tokio::time::sleep(Duration::from_millis(ms)).await;
-        (200, "OK", "text/plain", b"ok".to_vec(), String::new())
-    } else if req.path == "/slow" {
-        tokio::time::sleep(Duration::from_secs(5)).await;
-        (200, "OK", "text/plain", b"slow".to_vec(), String::new())
-    } else if req.path == "/redirect" {
-        (302, "Found", "text/plain", Vec::new(), "Location: /echo/redirected\r\n".into())
-    } else {
-        (404, "Not Found", "text/plain", b"not found".to_vec(), String::new())
-    };
+    let (status, reason, ctype, body, extra): (u16, &str, &str, Vec<u8>, String) =
+        if req.path.starts_with("/echo") {
+            let v = serde_json::json!({
+                "method": req.method,
+                "path": req.path,
+                "headers": req.headers,
+                "body": String::from_utf8_lossy(&req.body),
+            });
+            (
+                200,
+                "OK",
+                "application/json",
+                v.to_string().into_bytes(),
+                String::new(),
+            )
+        } else if let Some(code) = req.path.strip_prefix("/status/") {
+            let code: u16 = code.parse().unwrap_or(500);
+            (code, "Status", "text/plain", Vec::new(), String::new())
+        } else if let Some(ms) = req.path.strip_prefix("/delay/") {
+            let ms: u64 = ms.parse().unwrap_or(0);
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            (200, "OK", "text/plain", b"ok".to_vec(), String::new())
+        } else if req.path == "/slow" {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            (200, "OK", "text/plain", b"slow".to_vec(), String::new())
+        } else if req.path == "/redirect" {
+            (
+                302,
+                "Found",
+                "text/plain",
+                Vec::new(),
+                "Location: /echo/redirected\r\n".into(),
+            )
+        } else {
+            (
+                404,
+                "Not Found",
+                "text/plain",
+                b"not found".to_vec(),
+                String::new(),
+            )
+        };
     let head = format!(
         "HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nX-Test-Server: rustman\r\n{extra}Connection: close\r\n\r\n",
         body.len()

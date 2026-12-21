@@ -43,7 +43,10 @@ pub fn import_value(v: &Value) -> Result<Collection, ImportError> {
         c.id = id.to_string();
     }
     c.description = description(info.get("description"));
-    c.items = items.iter().map(|i| import_item(i, root_auth.as_ref())).collect();
+    c.items = items
+        .iter()
+        .map(|i| import_item(i, root_auth.as_ref()))
+        .collect();
     c.variables = v
         .get("variable")
         .and_then(Value::as_array)
@@ -55,7 +58,11 @@ pub fn import_value(v: &Value) -> Result<Collection, ImportError> {
 fn description(v: Option<&Value>) -> String {
     match v {
         Some(Value::String(s)) => s.clone(),
-        Some(Value::Object(o)) => o.get("content").and_then(Value::as_str).unwrap_or("").to_string(),
+        Some(Value::Object(o)) => o
+            .get("content")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
         _ => String::new(),
     }
 }
@@ -161,7 +168,11 @@ fn import_request(v: &Value, inherited_auth: Option<&Auth>) -> Request {
 
 fn url_from_parts(o: &Map<String, Value>, query: &[KeyValue]) -> String {
     let join = |v: Option<&Value>, sep: &str| match v {
-        Some(Value::Array(a)) => a.iter().map(|p| str_of(Some(p))).collect::<Vec<_>>().join(sep),
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|p| str_of(Some(p)))
+            .collect::<Vec<_>>()
+            .join(sep),
         Some(Value::String(s)) => s.clone(),
         _ => String::new(),
     };
@@ -269,8 +280,15 @@ fn parse_body(b: &Map<String, Value>) -> Body {
                             FormField {
                                 key: str_of(f.get("key")),
                                 value,
-                                kind: if is_file { FormFieldKind::File } else { FormFieldKind::Text },
-                                enabled: !f.get("disabled").and_then(Value::as_bool).unwrap_or(false),
+                                kind: if is_file {
+                                    FormFieldKind::File
+                                } else {
+                                    FormFieldKind::Text
+                                },
+                                enabled: !f
+                                    .get("disabled")
+                                    .and_then(Value::as_bool)
+                                    .unwrap_or(false),
                             }
                         })
                         .collect()
@@ -306,7 +324,12 @@ pub fn export_value(c: &Collection) -> Value {
         "item": c.items.iter().map(export_item).collect::<Vec<_>>(),
     });
     if !c.variables.is_empty() {
-        root["variable"] = json!(c.variables.iter().map(|v| kv_json(v, true)).collect::<Vec<_>>());
+        root["variable"] = json!(
+            c.variables
+                .iter()
+                .map(|v| kv_json(v, true))
+                .collect::<Vec<_>>()
+        );
     }
     root
 }
@@ -331,7 +354,9 @@ pub struct ImportedVariables {
 /// True when `v` looks like a Postman environment/globals file rather than
 /// a collection.
 pub fn is_variables_file(v: &Value) -> bool {
-    v.get("values").is_some_and(Value::is_array) && v.get("info").is_none() && v.get("item").is_none()
+    v.get("values").is_some_and(Value::is_array)
+        && v.get("info").is_none()
+        && v.get("item").is_none()
 }
 
 /// Parses a Postman environment (`*.postman_environment.json`) or globals
@@ -339,7 +364,9 @@ pub fn is_variables_file(v: &Value) -> bool {
 pub fn import_environment(json_text: &str) -> Result<ImportedVariables, ImportError> {
     let v: Value = serde_json::from_str(json_text).map_err(|e| ImportError::Json(e.to_string()))?;
     if !is_variables_file(&v) {
-        return Err(ImportError::Format("missing \"values\" array of an environment".into()));
+        return Err(ImportError::Format(
+            "missing \"values\" array of an environment".into(),
+        ));
     }
     let scope = match v.get("_postman_variable_scope").and_then(Value::as_str) {
         Some("globals") => VariableScope::Globals,
@@ -349,8 +376,16 @@ pub fn import_environment(json_text: &str) -> Result<ImportedVariables, ImportEr
         VariableScope::Globals => "Globals",
         VariableScope::Environment => "Imported Environment",
     };
-    let mut environment = Environment::new(v.get("name").and_then(Value::as_str).unwrap_or(default_name));
-    if let Some(id) = v.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+    let mut environment = Environment::new(
+        v.get("name")
+            .and_then(Value::as_str)
+            .unwrap_or(default_name),
+    );
+    if let Some(id) = v
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+    {
         environment.id = id.to_string();
     }
     environment.variables = v["values"]
@@ -680,8 +715,14 @@ mod tests {
 
     #[test]
     fn rejects_non_collections() {
-        assert!(matches!(import_collection("{}"), Err(ImportError::Format(_))));
-        assert!(matches!(import_collection("nope"), Err(ImportError::Json(_))));
+        assert!(matches!(
+            import_collection("{}"),
+            Err(ImportError::Format(_))
+        ));
+        assert!(matches!(
+            import_collection("nope"),
+            Err(ImportError::Json(_))
+        ));
     }
 
     #[test]
@@ -704,7 +745,10 @@ mod tests {
         assert_eq!(imp.environment.name, "Staging");
         assert_eq!(imp.environment.id, "5f0c1e2a-1111-4c3b-9d7e-000000000001");
         assert_eq!(imp.environment.variables.len(), 3);
-        assert_eq!(imp.environment.variables[1], KeyValue::new("token", "s3cret"));
+        assert_eq!(
+            imp.environment.variables[1],
+            KeyValue::new("token", "s3cret")
+        );
         assert!(!imp.environment.variables[2].enabled);
 
         let globals = r#"{"id":"g","name":"My Workspace Globals","values":[{"key":"g","value":"1","enabled":true}],"_postman_variable_scope":"globals"}"#;
@@ -731,7 +775,11 @@ mod tests {
         let v: Value = serde_json::from_str(&json).unwrap();
         assert_eq!(v["_postman_variable_scope"], "environment");
         assert_eq!(v["values"][2]["enabled"], false);
-        assert_eq!(v["values"].as_array().unwrap().len(), 3, "blank rows are dropped");
+        assert_eq!(
+            v["values"].as_array().unwrap().len(),
+            3,
+            "blank rows are dropped"
+        );
         let back = import_environment(&json).unwrap();
         assert_eq!(back.scope, VariableScope::Environment);
         assert_eq!(back.environment.id, env.id);

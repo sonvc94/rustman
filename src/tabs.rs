@@ -47,7 +47,11 @@ impl ResponseView {
             Ok(r) if r.looks_like_json() => crate::ui::highlight::pretty_json(&raw),
             _ => None,
         };
-        Self { result, raw, pretty }
+        Self {
+            result,
+            raw,
+            pretty,
+        }
     }
 }
 
@@ -240,7 +244,10 @@ mod tests {
         let tabs = vec![
             Tab {
                 id: 1,
-                kind: TabKind::Request(Box::new(RequestTab::new(Request::new(Method::Post, "http://b"), Some("c".into())))),
+                kind: TabKind::Request(Box::new(RequestTab::new(
+                    Request::new(Method::Post, "http://b"),
+                    Some("c".into()),
+                ))),
             },
             Tab {
                 id: 2,
@@ -248,16 +255,22 @@ mod tests {
             },
             Tab {
                 id: 3,
-                kind: TabKind::Performance(Box::new(crate::perf::PerfTab::new(crate::perf::PerfConfig::for_target(Some("c".into()), None)))),
+                kind: TabKind::Performance(Box::new(crate::perf::PerfTab::new(
+                    crate::perf::PerfConfig::for_target(Some("c".into()), None),
+                ))),
             },
         ];
         let s = Session::capture(&tabs, 1, SidebarSection::History);
         let text = serde_json::to_string(&s).unwrap();
         let back: Session = serde_json::from_str(&text).unwrap();
         assert_eq!(back.tabs.len(), 3);
-        assert!(matches!(&back.tabs[2], SessionTab::Performance { config, result_id: None } if config.collection_id.as_deref() == Some("c")));
+        assert!(
+            matches!(&back.tabs[2], SessionTab::Performance { config, result_id: None } if config.collection_id.as_deref() == Some("c"))
+        );
         assert_eq!(back.active, 1);
         assert_eq!(back.sidebar, SidebarSection::History);
-        assert!(matches!(&back.tabs[0], SessionTab::Request { collection_id: Some(c), .. } if c == "c"));
+        assert!(
+            matches!(&back.tabs[0], SessionTab::Request { collection_id: Some(c), .. } if c == "c")
+        );
     }
 }

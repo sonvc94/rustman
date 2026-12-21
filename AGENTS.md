@@ -75,5 +75,5 @@ Real input steps drive widgets like a user: `size=1100x750`, `click=x,y`, `right
 - A sandboxed shell cannot reach a local server process, and the GUI, CLI and server must all run outside the sandbox. On this Mac, `python3 -m http.server` accepted no connections even unsandboxed. A small Rust copy of `TestServer` works as a load target.
 - egui `Grid` has a default minimum column width (about 40 pt), so a computed column layout overflows its card. Tables in `ui/perf.rs` use `.min_col_width(0.0)` plus `fit_columns`.
 - A widget asking for `ui.available_width()` plus a sibling in a `horizontal` makes a side panel grow every frame. Leave the sibling's exact width.
-- `cargo fmt` is not applied in this repo (main is not fmt-clean), so do not run it over whole files.
+- The repo is `cargo fmt` clean; keep it that way (`cargo fmt --all -- --check` is a gate).
 - The release GUI is a `windows_subsystem = "windows"` binary, so `rustman run` calls `AttachConsole` to print. `rustman-cli` is the plain console alternative.

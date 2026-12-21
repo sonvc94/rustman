@@ -44,11 +44,17 @@ pub fn json_tokens(text: &str) -> Vec<(std::ops::Range<usize>, Token)> {
             while j < b.len() && (b[j] == b' ' || b[j] == b'\t') {
                 j += 1;
             }
-            let kind = if j < b.len() && b[j] == b':' { Token::Key } else { Token::Str };
+            let kind = if j < b.len() && b[j] == b':' {
+                Token::Key
+            } else {
+                Token::Str
+            };
             out.push((start..i, kind));
         } else if c == b'-' || c.is_ascii_digit() {
             let start = i;
-            while i < b.len() && (b[i].is_ascii_digit() || matches!(b[i], b'-' | b'+' | b'.' | b'e' | b'E')) {
+            while i < b.len()
+                && (b[i].is_ascii_digit() || matches!(b[i], b'-' | b'+' | b'.' | b'e' | b'E'))
+            {
                 i += 1;
             }
             out.push((start..i, Token::Num));
@@ -77,7 +83,10 @@ pub fn json_job(text: &str, colors: &Colors, font: FontId, wrap_width: f32) -> L
     let mut last: Option<(usize, usize, Color32)> = None;
     let push = |job: &mut LayoutJob, range: std::ops::Range<usize>, color: Color32| {
         let range = egui::text::ByteIndex(range.start)..egui::text::ByteIndex(range.end);
-        job.sections.push(egui::text::LayoutSection::new(range, TextFormat::simple(font.clone(), color)));
+        job.sections.push(egui::text::LayoutSection::new(
+            range,
+            TextFormat::simple(font.clone(), color),
+        ));
     };
     for (range, tok) in json_tokens(text) {
         let color = match tok {
@@ -110,7 +119,13 @@ pub fn plain_job(text: &str, color: Color32, font: FontId, wrap_width: f32) -> L
 }
 
 /// Highlights `{{known}}` and `{{unknown}}` variables in an input field.
-pub fn vars_job(text: &str, vars: &VarContext, colors: &Colors, font: FontId, wrap_width: f32) -> LayoutJob {
+pub fn vars_job(
+    text: &str,
+    vars: &VarContext,
+    colors: &Colors,
+    font: FontId,
+    wrap_width: f32,
+) -> LayoutJob {
     let mut job = LayoutJob::default();
     job.wrap.max_width = wrap_width;
     let normal = TextFormat::simple(font.clone(), colors.text);
@@ -120,7 +135,11 @@ pub fn vars_job(text: &str, vars: &VarContext, colors: &Colors, font: FontId, wr
             job.append(&text[last..r.range.start], 0.0, normal.clone());
         }
         let known = vars.is_defined(&r.name);
-        let color = if known { colors.var_known } else { colors.var_unknown };
+        let color = if known {
+            colors.var_known
+        } else {
+            colors.var_unknown
+        };
         let mut fmt = TextFormat::simple(font.clone(), color);
         fmt.background = color.linear_multiply(0.12);
         if !known {
@@ -155,7 +174,13 @@ pub fn find_matches(haystack: &str, needle: &str) -> Vec<std::ops::Range<usize>>
 
 /// Paints a background behind `matches` (sorted, non-overlapping); the
 /// `current` one gets the stronger colour.
-pub fn mark_matches(job: &mut LayoutJob, matches: &[std::ops::Range<usize>], current: usize, hit: Color32, current_hit: Color32) {
+pub fn mark_matches(
+    job: &mut LayoutJob,
+    matches: &[std::ops::Range<usize>],
+    current: usize,
+    hit: Color32,
+    current_hit: Color32,
+) {
     if matches.is_empty() {
         return;
     }
@@ -170,7 +195,10 @@ pub fn mark_matches(job: &mut LayoutJob, matches: &[std::ops::Range<usize>], cur
                 m += 1;
             }
             let (piece_end, bg) = match matches.get(m) {
-                Some(r) if r.start <= pos => (r.end.min(end), Some(if m == current { current_hit } else { hit })),
+                Some(r) if r.start <= pos => (
+                    r.end.min(end),
+                    Some(if m == current { current_hit } else { hit }),
+                ),
                 Some(r) => (r.start.min(end), None),
                 None => (end, None),
             };
@@ -199,12 +227,25 @@ mod tests {
         let m = find_matches(text, "HeLLo");
         assert_eq!(m, vec![0..5, 6..11]);
         assert_eq!(&text[m[1].clone()], "hello");
-        assert_eq!(find_matches(text, "é").len(), 1, "non-ASCII matches exactly");
+        assert_eq!(
+            find_matches(text, "é").len(),
+            1,
+            "non-ASCII matches exactly"
+        );
         assert!(find_matches(text, "").is_empty());
 
         let mut job = plain_job(text, Color32::WHITE, FontId::monospace(12.0), 100.0);
         mark_matches(&mut job, &m, 1, Color32::YELLOW, Color32::RED);
-        let pieces: Vec<(&str, Color32)> = job.sections.iter().map(|s| (&text[s.byte_range.start.0..s.byte_range.end.0], s.format.background)).collect();
+        let pieces: Vec<(&str, Color32)> = job
+            .sections
+            .iter()
+            .map(|s| {
+                (
+                    &text[s.byte_range.start.0..s.byte_range.end.0],
+                    s.format.background,
+                )
+            })
+            .collect();
         assert_eq!(
             pieces,
             vec![

@@ -163,7 +163,12 @@ pub fn prepare(req: &Request, vars: &VarContext) -> PreparedRequest {
         }
         BodyMode::UrlEncoded => {
             let mut ser = url::form_urlencoded::Serializer::new(String::new());
-            for f in req.body.urlencoded.iter().filter(|f| f.enabled && !f.is_blank()) {
+            for f in req
+                .body
+                .urlencoded
+                .iter()
+                .filter(|f| f.enabled && !f.is_blank())
+            {
                 ser.append_pair(&r(&f.key), &r(&f.value));
             }
             if !has_header(&headers, "content-type") {
@@ -377,7 +382,8 @@ impl HttpEngine {
 
     /// Sends a prepared request and downloads the whole body.
     pub async fn execute(&self, req: &PreparedRequest) -> Result<Response, HttpError> {
-        let url = url::Url::parse(&req.url).map_err(|e| HttpError::InvalidUrl(format!("{} ({e})", req.url)))?;
+        let url = url::Url::parse(&req.url)
+            .map_err(|e| HttpError::InvalidUrl(format!("{} ({e})", req.url)))?;
         if url.host_str().is_none_or(str::is_empty) {
             return Err(HttpError::InvalidUrl(req.url.clone()));
         }
@@ -399,7 +405,9 @@ impl HttpEngine {
                 let mut form = reqwest::multipart::Form::new();
                 for p in parts {
                     form = match p {
-                        PreparedPart::Text { name, value } => form.text(name.clone(), value.clone()),
+                        PreparedPart::Text { name, value } => {
+                            form.text(name.clone(), value.clone())
+                        }
                         PreparedPart::File { name, path } => {
                             let part = reqwest::multipart::Part::file(path).await.map_err(|e| {
                                 HttpError::File {
@@ -427,7 +435,12 @@ impl HttpEngine {
         let headers = resp
             .headers()
             .iter()
-            .map(|(k, v)| (k.as_str().to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned()))
+            .map(|(k, v)| {
+                (
+                    k.as_str().to_string(),
+                    String::from_utf8_lossy(v.as_bytes()).into_owned(),
+                )
+            })
             .collect();
         let body = resp.bytes().await.map_err(map_err)?.to_vec();
         let elapsed = start.elapsed();
@@ -521,7 +534,10 @@ mod tests {
         assert_eq!(p.url, "http://example.com/x?a=1&api+key=s3cr3t#f");
 
         r.auth = Auth::bearer("{{tok}}");
-        assert_eq!(prepare(&r, &vars()).header("Authorization"), Some("Bearer s3cr3t"));
+        assert_eq!(
+            prepare(&r, &vars()).header("Authorization"),
+            Some("Bearer s3cr3t")
+        );
     }
 
     #[test]

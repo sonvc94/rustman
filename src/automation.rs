@@ -111,7 +111,11 @@ fn parse_key(v: &str) -> Result<(egui::Modifiers, egui::Key), String> {
 }
 
 fn platform_command() -> egui::Modifiers {
-    if cfg!(target_os = "macos") { egui::Modifiers::MAC_CMD } else { egui::Modifiers::CTRL }
+    if cfg!(target_os = "macos") {
+        egui::Modifiers::MAC_CMD
+    } else {
+        egui::Modifiers::CTRL
+    }
 }
 
 pub fn parse(script: &str) -> Result<Vec<Step>, String> {
@@ -120,9 +124,14 @@ pub fn parse(script: &str) -> Result<Vec<Step>, String> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| {
-            let (k, v) = s.split_once('=').map(|(k, v)| (k.trim(), v.trim())).unwrap_or((s, ""));
+            let (k, v) = s
+                .split_once('=')
+                .map(|(k, v)| (k.trim(), v.trim()))
+                .unwrap_or((s, ""));
             Ok(match k {
-                "wait" => Step::Wait(Duration::from_millis(v.parse().map_err(|_| format!("bad wait: {v}"))?)),
+                "wait" => Step::Wait(Duration::from_millis(
+                    v.parse().map_err(|_| format!("bad wait: {v}"))?,
+                )),
                 "send" => Step::Send,
                 "toggle-theme" => Step::ToggleTheme,
                 "theme" => Step::Theme(match v {
@@ -169,7 +178,11 @@ pub fn parse(script: &str) -> Result<Vec<Step>, String> {
                 }
                 "click" | "right-click" => {
                     let (x, y) = parse_point(v)?;
-                    Step::Click { x, y, secondary: k == "right-click" }
+                    Step::Click {
+                        x,
+                        y,
+                        secondary: k == "right-click",
+                    }
                 }
                 "scroll" => {
                     let mut it = v.split(',').map(|n| n.trim().parse::<f32>());
@@ -237,7 +250,9 @@ impl Automation {
 impl RustmanApp {
     /// Advances the automation script by at most one step per frame.
     pub fn run_automation(&mut self, ctx: &egui::Context) {
-        let Some(mut auto) = self.automation.take() else { return };
+        let Some(mut auto) = self.automation.take() else {
+            return;
+        };
         ctx.request_repaint_after(Duration::from_millis(50));
         let busy = 'busy: {
             if let Some(t) = auto.wait_until {
@@ -247,14 +262,22 @@ impl RustmanApp {
                 auto.wait_until = None;
             }
             if auto.waiting_send {
-                let in_flight = self.tabs.get(self.active).and_then(|t| t.request()).is_some_and(|t| t.in_flight.is_some());
+                let in_flight = self
+                    .tabs
+                    .get(self.active)
+                    .and_then(|t| t.request())
+                    .is_some_and(|t| t.in_flight.is_some());
                 if in_flight {
                     break 'busy true;
                 }
                 auto.waiting_send = false;
             }
             if auto.waiting_perf {
-                let running = self.tabs.get(self.active).and_then(|t| t.perf()).is_some_and(|p| p.is_running());
+                let running = self
+                    .tabs
+                    .get(self.active)
+                    .and_then(|t| t.perf())
+                    .is_some_and(|p| p.is_running());
                 if running {
                     break 'busy true;
                 }
@@ -316,8 +339,17 @@ impl RustmanApp {
                 }
                 Step::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
                 Step::Perf(name) => {
-                    let collection_id = name.and_then(|n| self.ws.collections.iter().find(|c| c.name == n).map(|c| c.id.clone()));
-                    self.actions.push(Action::OpenPerformance { collection_id, item_id: None });
+                    let collection_id = name.and_then(|n| {
+                        self.ws
+                            .collections
+                            .iter()
+                            .find(|c| c.name == n)
+                            .map(|c| c.id.clone())
+                    });
+                    self.actions.push(Action::OpenPerformance {
+                        collection_id,
+                        item_id: None,
+                    });
                 }
                 Step::PerfRun => self.actions.push(Action::StartLoad(self.active)),
                 Step::PerfStop => self.actions.push(Action::StopLoad(self.active)),
@@ -331,14 +363,23 @@ impl RustmanApp {
                 }
                 Step::Click { x, y, secondary } => {
                     let pos = egui::pos2(x, y);
-                    let button = if secondary { egui::PointerButton::Secondary } else { egui::PointerButton::Primary };
+                    let button = if secondary {
+                        egui::PointerButton::Secondary
+                    } else {
+                        egui::PointerButton::Primary
+                    };
                     let press = |pressed| egui::Event::PointerButton {
                         pos,
                         button,
                         pressed,
                         modifiers: egui::Modifiers::NONE,
                     };
-                    auto.input.extend([vec![egui::Event::PointerMoved(pos)], vec![press(true)], vec![press(false)], vec![]]);
+                    auto.input.extend([
+                        vec![egui::Event::PointerMoved(pos)],
+                        vec![press(true)],
+                        vec![press(false)],
+                        vec![],
+                    ]);
                     auto.wait_until = Some(Instant::now() + Duration::from_millis(150));
                 }
                 Step::DialogAnswer(path) => {
@@ -355,7 +396,8 @@ impl RustmanApp {
                         source: egui::MouseWheelSource::Unknown,
                         modifiers: egui::Modifiers::NONE,
                     };
-                    auto.input.extend([vec![egui::Event::PointerMoved(pos)], vec![wheel], vec![]]);
+                    auto.input
+                        .extend([vec![egui::Event::PointerMoved(pos)], vec![wheel], vec![]]);
                     auto.wait_until = Some(Instant::now() + Duration::from_millis(400));
                 }
                 Step::Key(modifiers, key) => {
@@ -386,7 +428,11 @@ impl RustmanApp {
 
 fn save_png(path: &std::path::Path, img: &egui::ColorImage) -> Result<(), String> {
     let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
-    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), img.width() as u32, img.height() as u32);
+    let mut enc = png::Encoder::new(
+        std::io::BufWriter::new(file),
+        img.width() as u32,
+        img.height() as u32,
+    );
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
     let mut w = enc.write_header().map_err(|e| e.to_string())?;
@@ -411,16 +457,42 @@ mod tests {
         assert_eq!(p[1], Step::Perf(Some("Demo".into())));
         assert_eq!(p[4], Step::PerfView(ResultView::Checks));
         assert_eq!(p[6], Step::Perf(None));
-        let i = parse("size=1100x750; click=10,20.5; right-click=3,4; key=cmd+w; key=escape; type=a b").unwrap();
+        let i =
+            parse("size=1100x750; click=10,20.5; right-click=3,4; key=cmd+w; key=escape; type=a b")
+                .unwrap();
         assert_eq!(i[0], Step::Size(1100.0, 750.0));
-        assert_eq!(i[1], Step::Click { x: 10.0, y: 20.5, secondary: false });
-        assert_eq!(i[2], Step::Click { x: 3.0, y: 4.0, secondary: true });
+        assert_eq!(
+            i[1],
+            Step::Click {
+                x: 10.0,
+                y: 20.5,
+                secondary: false
+            }
+        );
+        assert_eq!(
+            i[2],
+            Step::Click {
+                x: 3.0,
+                y: 4.0,
+                secondary: true
+            }
+        );
         assert!(matches!(&i[3], Step::Key(m, egui::Key::W) if m.command));
         assert_eq!(i[4], Step::Key(egui::Modifiers::NONE, egui::Key::Escape));
         assert_eq!(i[5], Step::Type("a b".into()));
-        assert_eq!(parse("scroll=5,6,-300").unwrap(), vec![Step::Scroll { x: 5.0, y: 6.0, dy: -300.0 }]);
+        assert_eq!(
+            parse("scroll=5,6,-300").unwrap(),
+            vec![Step::Scroll {
+                x: 5.0,
+                y: 6.0,
+                dy: -300.0
+            }]
+        );
         assert!(parse("scroll=5,6").is_err());
-        assert_eq!(parse("dialog=/tmp/x.json").unwrap(), vec![Step::DialogAnswer(PathBuf::from("/tmp/x.json"))]);
+        assert_eq!(
+            parse("dialog=/tmp/x.json").unwrap(),
+            vec![Step::DialogAnswer(PathBuf::from("/tmp/x.json"))]
+        );
         assert!(parse("key=hyper+w").is_err() && parse("size=10").is_err());
         assert!(parse("bogus").is_err());
         assert!(parse("accent=12").is_err());

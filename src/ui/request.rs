@@ -11,7 +11,9 @@ use rustman_core::{VarContext, prepare};
 impl RustmanApp {
     pub fn request_editor(&mut self, ui: &mut Ui, idx: usize) {
         let c = self.colors();
-        let Some(tab) = self.tabs.get(idx) else { return };
+        let Some(tab) = self.tabs.get(idx) else {
+            return;
+        };
         let tab_id = tab.id;
         let collection_id = tab.request().and_then(|t| t.collection_id.clone());
         let vars = self.ws.var_context(collection_id.as_deref());
@@ -20,7 +22,9 @@ impl RustmanApp {
             .and_then(|id| self.collection_name(id))
             .map(str::to_string);
         let mut actions = Vec::new();
-        let Some(t) = self.tabs[idx].request_mut() else { return };
+        let Some(t) = self.tabs[idx].request_mut() else {
+            return;
+        };
 
         // Name row.
         ui.horizontal(|ui| {
@@ -44,7 +48,11 @@ impl RustmanApp {
                     }
                 });
                 let label = if t.is_dirty() { "💾 Save" } else { "Save" };
-                if ui.button(label).on_hover_text("Save (Ctrl/Cmd+S)").clicked() {
+                if ui
+                    .button(label)
+                    .on_hover_text("Save (Ctrl/Cmd+S)")
+                    .clicked()
+                {
                     actions.push(Action::Save(idx));
                 }
             });
@@ -57,7 +65,11 @@ impl RustmanApp {
         // Unresolved variables warning.
         let unresolved = prepare(&t.request, &vars).unresolved;
         if !unresolved.is_empty() {
-            let list = unresolved.iter().map(|v| format!("{{{{{v}}}}}")).collect::<Vec<_>>().join(", ");
+            let list = unresolved
+                .iter()
+                .map(|v| format!("{{{{{v}}}}}"))
+                .collect::<Vec<_>>()
+                .join(", ");
             ui.label(
                 RichText::new(format!("⚠ Unresolved variable(s): {list} — define them in the active environment or Globals"))
                     .small()
@@ -67,11 +79,35 @@ impl RustmanApp {
         ui.add_space(8.0);
 
         // Sub-tabs.
-        let count = |n: usize| if n > 0 { format!(" ({n})") } else { String::new() };
-        let params_n = t.request.params.iter().filter(|p| p.enabled && !p.key.is_empty()).count();
-        let headers_n = t.request.headers.iter().filter(|p| p.enabled && !p.key.is_empty()).count();
-        let auth_dot = if t.request.auth.kind != AuthKind::None { " •" } else { "" };
-        let body_dot = if t.request.body.mode != BodyMode::None { " •" } else { "" };
+        let count = |n: usize| {
+            if n > 0 {
+                format!(" ({n})")
+            } else {
+                String::new()
+            }
+        };
+        let params_n = t
+            .request
+            .params
+            .iter()
+            .filter(|p| p.enabled && !p.key.is_empty())
+            .count();
+        let headers_n = t
+            .request
+            .headers
+            .iter()
+            .filter(|p| p.enabled && !p.key.is_empty())
+            .count();
+        let auth_dot = if t.request.auth.kind != AuthKind::None {
+            " •"
+        } else {
+            ""
+        };
+        let body_dot = if t.request.body.mode != BodyMode::None {
+            " •"
+        } else {
+            ""
+        };
         let items = [
             (ReqView::Params, format!("Params{}", count(params_n))),
             (ReqView::Auth, format!("Authorization{auth_dot}")),
@@ -106,7 +142,15 @@ impl RustmanApp {
     }
 }
 
-fn url_bar(ui: &mut Ui, t: &mut RequestTab, tab_id: u64, idx: usize, vars: &VarContext, c: &Colors, actions: &mut Vec<Action>) {
+fn url_bar(
+    ui: &mut Ui,
+    t: &mut RequestTab,
+    tab_id: u64,
+    idx: usize,
+    vars: &VarContext,
+    c: &Colors,
+    actions: &mut Vec<Action>,
+) {
     let height = 34.0;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
@@ -122,10 +166,16 @@ fn url_bar(ui: &mut Ui, t: &mut RequestTab, tab_id: u64, idx: usize, vars: &VarC
                     let m = t.request.method;
                     egui::ComboBox::from_id_salt(("method", tab_id))
                         .width(92.0)
-                        .selected_text(RichText::new(m.as_str()).strong().color(method_color(m, c.dark)))
+                        .selected_text(
+                            RichText::new(m.as_str())
+                                .strong()
+                                .color(method_color(m, c.dark)),
+                        )
                         .show_ui(ui, |ui| {
                             for mm in Method::ALL {
-                                let text = RichText::new(mm.as_str()).strong().color(method_color(mm, c.dark));
+                                let text = RichText::new(mm.as_str())
+                                    .strong()
+                                    .color(method_color(mm, c.dark));
                                 ui.selectable_value(&mut t.request.method, mm, text);
                             }
                         });
@@ -159,7 +209,10 @@ fn url_bar(ui: &mut Ui, t: &mut RequestTab, tab_id: u64, idx: usize, vars: &VarC
         ui.add_space(8.0);
         if t.in_flight.is_some() {
             if ui
-                .add_sized(Vec2::new(100.0, height + 4.0), egui::Button::new(RichText::new("Cancel").strong()))
+                .add_sized(
+                    Vec2::new(100.0, height + 4.0),
+                    egui::Button::new(RichText::new("Cancel").strong()),
+                )
                 .clicked()
             {
                 actions.push(Action::Cancel(idx));
@@ -182,14 +235,21 @@ fn auth_editor(ui: &mut Ui, auth: &mut Auth, tab_id: u64, vars: &VarContext, c: 
                 .width(220.0)
                 .selected_text(auth_label(auth.kind))
                 .show_ui(ui, |ui| {
-                    for k in [AuthKind::None, AuthKind::Basic, AuthKind::Bearer, AuthKind::ApiKey] {
+                    for k in [
+                        AuthKind::None,
+                        AuthKind::Basic,
+                        AuthKind::Bearer,
+                        AuthKind::ApiKey,
+                    ] {
                         ui.selectable_value(&mut auth.kind, k, auth_label(k));
                     }
                 });
             ui.add_space(6.0);
             let help = match auth.kind {
                 AuthKind::None => "This request does not use any authorization.",
-                AuthKind::Basic => "Sends an Authorization: Basic header built from the username and password.",
+                AuthKind::Basic => {
+                    "Sends an Authorization: Basic header built from the username and password."
+                }
                 AuthKind::Bearer => "Sends an Authorization: Bearer header with the token.",
                 AuthKind::ApiKey => "Sends the key/value pair as a header or a query parameter.",
             };
@@ -198,41 +258,92 @@ fn auth_editor(ui: &mut Ui, auth: &mut Auth, tab_id: u64, vars: &VarContext, c: 
         ui.separator();
         ui.vertical(|ui| {
             let w = (ui.available_width() - 140.0).clamp(200.0, 520.0);
-            egui::Grid::new(("auth_grid", tab_id)).num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| match auth.kind {
-                AuthKind::None => {}
-                AuthKind::Basic => {
-                    ui.label("Username");
-                    var_edit(ui, egui::Id::unique(("au", tab_id)), &mut auth.basic_username, vars, c, "Username", w);
-                    ui.end_row();
-                    ui.label("Password");
-                    var_edit(ui, egui::Id::unique(("ap", tab_id)), &mut auth.basic_password, vars, c, "Password", w);
-                    ui.end_row();
-                }
-                AuthKind::Bearer => {
-                    ui.label("Token");
-                    var_edit(ui, egui::Id::unique(("at", tab_id)), &mut auth.bearer_token, vars, c, "Token", w);
-                    ui.end_row();
-                }
-                AuthKind::ApiKey => {
-                    ui.label("Key");
-                    var_edit(ui, egui::Id::unique(("ak", tab_id)), &mut auth.api_key_name, vars, c, "Key", w);
-                    ui.end_row();
-                    ui.label("Value");
-                    var_edit(ui, egui::Id::unique(("av", tab_id)), &mut auth.api_key_value, vars, c, "Value", w);
-                    ui.end_row();
-                    ui.label("Add to");
-                    egui::ComboBox::from_id_salt(("aloc", tab_id))
-                        .selected_text(match auth.api_key_location {
-                            ApiKeyLocation::Header => "Header",
-                            ApiKeyLocation::Query => "Query Params",
-                        })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut auth.api_key_location, ApiKeyLocation::Header, "Header");
-                            ui.selectable_value(&mut auth.api_key_location, ApiKeyLocation::Query, "Query Params");
-                        });
-                    ui.end_row();
-                }
-            });
+            egui::Grid::new(("auth_grid", tab_id))
+                .num_columns(2)
+                .spacing([12.0, 8.0])
+                .show(ui, |ui| match auth.kind {
+                    AuthKind::None => {}
+                    AuthKind::Basic => {
+                        ui.label("Username");
+                        var_edit(
+                            ui,
+                            egui::Id::unique(("au", tab_id)),
+                            &mut auth.basic_username,
+                            vars,
+                            c,
+                            "Username",
+                            w,
+                        );
+                        ui.end_row();
+                        ui.label("Password");
+                        var_edit(
+                            ui,
+                            egui::Id::unique(("ap", tab_id)),
+                            &mut auth.basic_password,
+                            vars,
+                            c,
+                            "Password",
+                            w,
+                        );
+                        ui.end_row();
+                    }
+                    AuthKind::Bearer => {
+                        ui.label("Token");
+                        var_edit(
+                            ui,
+                            egui::Id::unique(("at", tab_id)),
+                            &mut auth.bearer_token,
+                            vars,
+                            c,
+                            "Token",
+                            w,
+                        );
+                        ui.end_row();
+                    }
+                    AuthKind::ApiKey => {
+                        ui.label("Key");
+                        var_edit(
+                            ui,
+                            egui::Id::unique(("ak", tab_id)),
+                            &mut auth.api_key_name,
+                            vars,
+                            c,
+                            "Key",
+                            w,
+                        );
+                        ui.end_row();
+                        ui.label("Value");
+                        var_edit(
+                            ui,
+                            egui::Id::unique(("av", tab_id)),
+                            &mut auth.api_key_value,
+                            vars,
+                            c,
+                            "Value",
+                            w,
+                        );
+                        ui.end_row();
+                        ui.label("Add to");
+                        egui::ComboBox::from_id_salt(("aloc", tab_id))
+                            .selected_text(match auth.api_key_location {
+                                ApiKeyLocation::Header => "Header",
+                                ApiKeyLocation::Query => "Query Params",
+                            })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut auth.api_key_location,
+                                    ApiKeyLocation::Header,
+                                    "Header",
+                                );
+                                ui.selectable_value(
+                                    &mut auth.api_key_location,
+                                    ApiKeyLocation::Query,
+                                    "Query Params",
+                                );
+                            });
+                        ui.end_row();
+                    }
+                });
         });
     });
 }
@@ -278,14 +389,31 @@ fn body_editor(ui: &mut Ui, body: &mut Body, tab_id: u64, vars: &VarContext, c: 
         BodyMode::None => {
             ui.add_space(20.0);
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new("This request does not have a body").color(c.text_secondary));
+                ui.label(
+                    RichText::new("This request does not have a body").color(c.text_secondary),
+                );
             });
         }
         BodyMode::Raw => {
-            var_code_edit(ui, egui::Id::unique(("raw_body", tab_id)), &mut body.raw, vars, c, 12);
+            var_code_edit(
+                ui,
+                egui::Id::unique(("raw_body", tab_id)),
+                &mut body.raw,
+                vars,
+                c,
+                12,
+            );
         }
         BodyMode::UrlEncoded => {
-            kv_table(ui, ("urlenc", tab_id), &mut body.urlencoded, vars, c, "Key", false);
+            kv_table(
+                ui,
+                ("urlenc", tab_id),
+                &mut body.urlencoded,
+                vars,
+                c,
+                "Key",
+                false,
+            );
         }
         BodyMode::FormData => {
             form_table(ui, ("formdata", tab_id), &mut body.form_data, vars, c);

@@ -162,7 +162,13 @@ impl Metrics {
     }
 
     /// Records one response (or error) of step `step` with its check results.
-    pub fn record(&mut self, step: usize, sent: u64, result: &Result<Response, HttpError>, checks: &[bool]) {
+    pub fn record(
+        &mut self,
+        step: usize,
+        sent: u64,
+        result: &Result<Response, HttpError>,
+        checks: &[bool],
+    ) {
         self.requests += 1;
         self.bucket.requests += 1;
         self.bytes_sent += sent;
@@ -174,7 +180,9 @@ impl Metrics {
             self.failed += 1;
             self.bucket.failed += 1;
         }
-        let Some(s) = self.steps.get_mut(step) else { return };
+        let Some(s) = self.steps.get_mut(step) else {
+            return;
+        };
         s.requests += 1;
         if failed {
             s.failed += 1;
@@ -278,12 +286,20 @@ mod tests {
         assert!(close(s.p90, 90.0), "{s:?}");
         assert!(close(s.p95, 95.0), "{s:?}");
         assert!(close(s.p99, 99.0), "{s:?}");
-        assert_eq!(LatencyStats::from_histogram(&new_histogram()), LatencyStats::default());
+        assert_eq!(
+            LatencyStats::from_histogram(&new_histogram()),
+            LatencyStats::default()
+        );
     }
 
     #[test]
     fn buckets_close_every_second() {
-        let mut m = Metrics::new(vec![StepMetrics::new("a".into(), "GET".into(), "u".into(), vec![])]);
+        let mut m = Metrics::new(vec![StepMetrics::new(
+            "a".into(),
+            "GET".into(),
+            "u".into(),
+            vec![],
+        )]);
         m.set_vus(3);
         for _ in 0..10 {
             m.record(0, 10, &Err(HttpError::Timeout), &[]);

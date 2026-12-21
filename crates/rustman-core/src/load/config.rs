@@ -48,11 +48,13 @@ impl LoadProfile {
     /// Planned run time; `None` for iteration-based runs.
     pub fn duration(&self) -> Option<Duration> {
         match self {
-            LoadProfile::ConstantVus { duration_ms, .. } => Some(Duration::from_millis(*duration_ms)),
-            LoadProfile::Iterations { .. } => None,
-            LoadProfile::RampingVus { stages, .. } => {
-                Some(Duration::from_millis(stages.iter().map(|s| s.duration_ms).sum()))
+            LoadProfile::ConstantVus { duration_ms, .. } => {
+                Some(Duration::from_millis(*duration_ms))
             }
+            LoadProfile::Iterations { .. } => None,
+            LoadProfile::RampingVus { stages, .. } => Some(Duration::from_millis(
+                stages.iter().map(|s| s.duration_ms).sum(),
+            )),
         }
     }
 
@@ -85,7 +87,9 @@ impl LoadProfile {
             LoadProfile::ConstantVus { vus, duration_ms } => {
                 format!("{vus} VUs for {}", format_duration_ms(*duration_ms))
             }
-            LoadProfile::Iterations { vus, iterations } => format!("{iterations} iterations shared by {vus} VUs"),
+            LoadProfile::Iterations { vus, iterations } => {
+                format!("{iterations} iterations shared by {vus} VUs")
+            }
             LoadProfile::RampingVus { start_vus, stages } => {
                 let parts: Vec<String> = stages
                     .iter()
@@ -138,7 +142,9 @@ impl Check {
     /// Parses `status=200`, `status=200-299`, `body~text`, `duration<500`.
     pub fn parse(s: &str) -> Result<Check, String> {
         let s = s.trim();
-        let err = || format!("bad check '{s}' (use status=200, status=200-299, body~text or duration<500)");
+        let err = || {
+            format!("bad check '{s}' (use status=200, status=200-299, body~text or duration<500)")
+        };
         if let Some(rest) = s.strip_prefix("status") {
             let v = rest.trim_start_matches(['=', ' ']).trim();
             if let Some((a, b)) = v.split_once('-') {
@@ -150,13 +156,19 @@ impl Check {
                 status: v.parse().map_err(|_| err())?,
             });
         }
-        if let Some(rest) = s.strip_prefix("body~").or_else(|| s.strip_prefix("body contains ")) {
+        if let Some(rest) = s
+            .strip_prefix("body~")
+            .or_else(|| s.strip_prefix("body contains "))
+        {
             return Ok(Check::BodyContains {
                 text: rest.trim_matches('"').to_string(),
             });
         }
         for key in ["duration", "time", "response_time"] {
-            if let Some(rest) = s.strip_prefix(key).and_then(|r| r.trim_start().strip_prefix('<')) {
+            if let Some(rest) = s
+                .strip_prefix(key)
+                .and_then(|r| r.trim_start().strip_prefix('<'))
+            {
                 // A bare number is milliseconds, like the k6 thresholds.
                 let rest = rest.trim();
                 let ms = match rest.parse::<u64>() {
@@ -251,7 +263,12 @@ pub enum Comparison {
 }
 
 impl Comparison {
-    pub const ALL: [Comparison; 4] = [Comparison::Lt, Comparison::Le, Comparison::Gt, Comparison::Ge];
+    pub const ALL: [Comparison; 4] = [
+        Comparison::Lt,
+        Comparison::Le,
+        Comparison::Gt,
+        Comparison::Ge,
+    ];
 
     pub fn symbol(&self) -> &'static str {
         match self {
@@ -283,15 +300,29 @@ pub struct Threshold {
 
 impl Threshold {
     pub fn label(&self) -> String {
-        format!("{} {} {}{}", self.metric.label(), self.op.symbol(), trim_num(self.value), self.metric.unit())
+        format!(
+            "{} {} {}{}",
+            self.metric.label(),
+            self.op.symbol(),
+            trim_num(self.value),
+            self.metric.unit()
+        )
     }
 
     /// Parses k6-like expressions: `p95<500`, `p(99)<=800`, `avg<200`,
     /// `http_req_duration:p(95)<500`, `ttfb_p95<100`, `error_rate<1%`,
     /// `http_req_failed:rate<0.01`, `rps>100`, `checks>99%`.
     pub fn parse(s: &str) -> Result<Threshold, String> {
-        let err = || format!("bad threshold '{s}' (e.g. p95<500, avg<200, error_rate<1%, rps>100, checks>99%)");
-        let compact: String = s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_lowercase();
+        let err = || {
+            format!(
+                "bad threshold '{s}' (e.g. p95<500, avg<200, error_rate<1%, rps>100, checks>99%)"
+            )
+        };
+        let compact: String = s
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+            .to_ascii_lowercase();
         let pos = compact.find(['<', '>']).ok_or_else(err)?;
         let (lhs, rest) = compact.split_at(pos);
         let (op, value) = if let Some(v) = rest.strip_prefix("<=") {
@@ -392,9 +423,15 @@ impl Scenario {
     /// (requests depth-first in tree order).
     pub fn from_collection(c: &Collection, item_id: Option<&str>) -> Option<Scenario> {
         let (name, requests) = match item_id {
-            None => (c.name.clone(), c.requests().into_iter().cloned().collect::<Vec<_>>()),
+            None => (
+                c.name.clone(),
+                c.requests().into_iter().cloned().collect::<Vec<_>>(),
+            ),
             Some(id) => match c.find(id)? {
-                Item::Request(r) => (format!("{} / {}", c.name, r.display_name()), vec![r.clone()]),
+                Item::Request(r) => (
+                    format!("{} / {}", c.name, r.display_name()),
+                    vec![r.clone()],
+                ),
                 Item::Folder(f) => {
                     let mut tmp = Collection::new(&f.name);
                     tmp.items = f.items.clone();
@@ -485,9 +522,18 @@ mod tests {
         let p = LoadProfile::RampingVus {
             start_vus: 0,
             stages: vec![
-                Stage { duration_ms: 1000, target: 10 },
-                Stage { duration_ms: 1000, target: 10 },
-                Stage { duration_ms: 2000, target: 0 },
+                Stage {
+                    duration_ms: 1000,
+                    target: 10,
+                },
+                Stage {
+                    duration_ms: 1000,
+                    target: 10,
+                },
+                Stage {
+                    duration_ms: 2000,
+                    target: 0,
+                },
             ],
         };
         assert_eq!(p.max_vus(), 10);
@@ -497,7 +543,10 @@ mod tests {
         assert_eq!(p.vus_at(Duration::from_millis(1500)), 10);
         assert_eq!(p.vus_at(Duration::from_millis(3000)), 5);
         assert_eq!(p.vus_at(Duration::from_secs(10)), 0);
-        let it = LoadProfile::Iterations { vus: 8, iterations: 3 };
+        let it = LoadProfile::Iterations {
+            vus: 8,
+            iterations: 3,
+        };
         assert_eq!(it.max_vus(), 3);
     }
 
@@ -517,30 +566,63 @@ mod tests {
     #[test]
     fn thresholds_parse_k6_style() {
         let t = Threshold::parse("p(95)<500").unwrap();
-        assert_eq!((t.metric, t.op, t.value), (ThresholdMetric::DurationP95, Comparison::Lt, 500.0));
+        assert_eq!(
+            (t.metric, t.op, t.value),
+            (ThresholdMetric::DurationP95, Comparison::Lt, 500.0)
+        );
         let t = Threshold::parse("http_req_duration: avg <= 200ms").unwrap();
-        assert_eq!((t.metric, t.op, t.value), (ThresholdMetric::DurationAvg, Comparison::Le, 200.0));
+        assert_eq!(
+            (t.metric, t.op, t.value),
+            (ThresholdMetric::DurationAvg, Comparison::Le, 200.0)
+        );
         let t = Threshold::parse("http_req_failed:rate<0.01").unwrap();
         assert_eq!((t.metric, t.value), (ThresholdMetric::ErrorRate, 1.0));
         let t = Threshold::parse("error_rate<5%").unwrap();
         assert_eq!((t.metric, t.value), (ThresholdMetric::ErrorRate, 5.0));
         let t = Threshold::parse("rps>=100").unwrap();
         assert_eq!((t.metric, t.op), (ThresholdMetric::Rps, Comparison::Ge));
-        assert_eq!(Threshold::parse("checks>99%").unwrap().metric, ThresholdMetric::ChecksRate);
-        assert_eq!(Threshold::parse("ttfb_p95<100").unwrap().metric, ThresholdMetric::TtfbP95);
+        assert_eq!(
+            Threshold::parse("checks>99%").unwrap().metric,
+            ThresholdMetric::ChecksRate
+        );
+        assert_eq!(
+            Threshold::parse("ttfb_p95<100").unwrap().metric,
+            ThresholdMetric::TtfbP95
+        );
         assert!(Threshold::parse("p97<1").is_err());
         assert!(Threshold::parse("p95").is_err());
-        assert_eq!(Threshold::parse("p95<500").unwrap().label(), "p(95) response time < 500ms");
+        assert_eq!(
+            Threshold::parse("p95<500").unwrap().label(),
+            "p(95) response time < 500ms"
+        );
     }
 
     #[test]
     fn checks_parse() {
-        assert_eq!(Check::parse("status=200").unwrap(), Check::StatusEquals { status: 200 });
-        assert_eq!(Check::parse("status=200-299").unwrap(), Check::StatusInRange { min: 200, max: 299 });
-        assert_eq!(Check::parse("body~ok").unwrap(), Check::BodyContains { text: "ok".into() });
-        assert_eq!(Check::parse("duration<1s").unwrap(), Check::ResponseTimeBelow { ms: 1000 });
-        assert_eq!(Check::parse("duration<500").unwrap(), Check::ResponseTimeBelow { ms: 500 });
-        assert_eq!(Check::parse("duration < 250ms").unwrap(), Check::ResponseTimeBelow { ms: 250 });
+        assert_eq!(
+            Check::parse("status=200").unwrap(),
+            Check::StatusEquals { status: 200 }
+        );
+        assert_eq!(
+            Check::parse("status=200-299").unwrap(),
+            Check::StatusInRange { min: 200, max: 299 }
+        );
+        assert_eq!(
+            Check::parse("body~ok").unwrap(),
+            Check::BodyContains { text: "ok".into() }
+        );
+        assert_eq!(
+            Check::parse("duration<1s").unwrap(),
+            Check::ResponseTimeBelow { ms: 1000 }
+        );
+        assert_eq!(
+            Check::parse("duration<500").unwrap(),
+            Check::ResponseTimeBelow { ms: 500 }
+        );
+        assert_eq!(
+            Check::parse("duration < 250ms").unwrap(),
+            Check::ResponseTimeBelow { ms: 250 }
+        );
         assert!(Check::parse("foo").is_err());
     }
 
@@ -549,11 +631,14 @@ mod tests {
         use crate::model::{Folder, Method};
         let mut c = Collection::new("API");
         let mut f = Folder::new("Users");
-        f.items.push(Item::Request(Request::new(Method::Get, "http://h/a")));
-        f.items.push(Item::Request(Request::new(Method::Post, "http://h/b")));
+        f.items
+            .push(Item::Request(Request::new(Method::Get, "http://h/a")));
+        f.items
+            .push(Item::Request(Request::new(Method::Post, "http://h/b")));
         let fid = f.id.clone();
         c.items.push(Item::Folder(f));
-        c.items.push(Item::Request(Request::new(Method::Get, "http://h/c")));
+        c.items
+            .push(Item::Request(Request::new(Method::Get, "http://h/c")));
         let all = Scenario::from_collection(&c, None).unwrap();
         let urls: Vec<_> = all.requests.iter().map(|r| r.url.as_str()).collect();
         assert_eq!(urls, ["http://h/a", "http://h/b", "http://h/c"]);

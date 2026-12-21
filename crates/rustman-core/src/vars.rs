@@ -108,7 +108,13 @@ impl VarContext {
         self.resolve(input).text
     }
 
-    fn resolve_depth(&self, input: &str, depth: usize, unresolved: &mut BTreeSet<String>, dynamic: &mut bool) -> String {
+    fn resolve_depth(
+        &self,
+        input: &str,
+        depth: usize,
+        unresolved: &mut BTreeSet<String>,
+        dynamic: &mut bool,
+    ) -> String {
         let refs = find_vars(input);
         if refs.is_empty() {
             return input.to_string();
@@ -202,11 +208,18 @@ mod tests {
         let parts: Vec<&str> = a.text.split('|').collect();
         assert_eq!(parts.len(), 7);
         for uuid in [parts[0], parts[1], parts[6]] {
-            assert!(uuid::Uuid::parse_str(uuid).is_ok_and(|u| u.get_version_num() == 4), "{uuid}");
+            assert!(
+                uuid::Uuid::parse_str(uuid).is_ok_and(|u| u.get_version_num() == 4),
+                "{uuid}"
+            );
         }
         let ts: i64 = parts[2].parse().unwrap();
         assert!((ts - chrono::Utc::now().timestamp()).abs() < 5);
-        assert!(chrono::DateTime::parse_from_rfc3339(parts[3]).is_ok() && parts[3].ends_with('Z'), "{}", parts[3]);
+        assert!(
+            chrono::DateTime::parse_from_rfc3339(parts[3]).is_ok() && parts[3].ends_with('Z'),
+            "{}",
+            parts[3]
+        );
         assert!(parts[4].parse::<u32>().is_ok_and(|n| n <= 1000));
         let (user, domain) = parts[5].split_once('@').unwrap();
         assert!(!user.is_empty() && domain.contains('.'));
@@ -214,7 +227,9 @@ mod tests {
         assert_ne!(a.text.split('|').next(), b.text.split('|').next());
         assert!(c.is_defined("$guid") && !c.is_defined("$nope"));
         // A defined variable of the same name wins; unknown $names stay unresolved.
-        let o = VarContext::new().with_scope(&[KeyValue::new("$guid", "fixed")]).resolve("{{$guid}} {{$nope}}");
+        let o = VarContext::new()
+            .with_scope(&[KeyValue::new("$guid", "fixed")])
+            .resolve("{{$guid}} {{$nope}}");
         assert_eq!(o.text, "fixed {{$nope}}");
         assert_eq!(o.unresolved, vec!["$nope".to_string()]);
         assert!(!o.dynamic);

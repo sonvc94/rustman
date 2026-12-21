@@ -27,7 +27,11 @@ fn main() -> eframe::Result {
         viewport,
         ..Default::default()
     };
-    eframe::run_native("Rustman", options, Box::new(|cc| Ok(Box::new(app::RustmanApp::new(cc)))))
+    eframe::run_native(
+        "Rustman",
+        options,
+        Box::new(|cc| Ok(Box::new(app::RustmanApp::new(cc)))),
+    )
 }
 
 /// Release builds on Windows are GUI programs without a console; reuse the
@@ -63,7 +67,8 @@ fn app_icon() -> egui::IconData {
             let r = 56.0;
             let qx = (fx - c).abs() - (c - 8.0 - r);
             let qy = (fy - c).abs() - (c - 8.0 - r);
-            let outside = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - r;
+            let outside =
+                (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - r;
             let mask = (0.5 - outside).clamp(0.0, 1.0);
             if mask <= 0.0 {
                 continue;
