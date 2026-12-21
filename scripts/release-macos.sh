@@ -29,6 +29,7 @@ sed -e "s/@VERSION@/$version/g" -e "s/@MIN_MACOS@/$min_macos/g" \
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$app/Contents/PkgInfo"
 cp assets/icon/rustman.icns "$app/Contents/Resources/rustman.icns"
+cp LICENSE THIRD_PARTY_NOTICES.txt "$app/Contents/Resources/"
 # Ad-hoc signature: no Developer ID, so Gatekeeper still asks on first open
 # (right-click > Open, or xattr -dr com.apple.quarantine Rustman.app).
 codesign --force --sign - --timestamp=none "$app"
@@ -38,6 +39,7 @@ echo "==> $dmg"
 stage=$work/dmg
 mkdir -p "$stage"
 cp -R "$app" "$stage/"
+cp LICENSE THIRD_PARTY_NOTICES.txt "$stage/"
 ln -s /Applications "$stage/Applications"
 rm -f "$dmg"
 hdiutil create -quiet -volname "Rustman $version" -srcfolder "$stage" -fs HFS+ \

@@ -11,6 +11,8 @@ First release of Rustman, a local-first desktop API client written in Rust, with
 | `Rustman-0.1.0-windows-x64.zip` | Windows 10/11 x64 portable: `Rustman.exe` + `rustman-cli.exe` |
 | `SHA256SUMS.txt` | checksums: `shasum -a 256 -c SHA256SUMS.txt` |
 
+Every download contains `LICENSE` (MIT) and `THIRD_PARTY_NOTICES.txt` (licences of the bundled crates and fonts).
+
 The builds are not signed with a paid certificate. On **macOS**, right-click `Rustman.app` → **Open** the first time, or run `xattr -dr com.apple.quarantine /Applications/Rustman.app`. On **Windows**, if SmartScreen shows "Windows protected your PC", click **More info** → **Run anyway**.
 
 ## Features (English)

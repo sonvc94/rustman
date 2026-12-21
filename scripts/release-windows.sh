@@ -31,6 +31,7 @@ mkdir -p "$stage"
 cp target/$target/release/rustman.exe "$stage/Rustman.exe"
 cp target/$target/release/rustman-cli.exe "$stage/rustman-cli.exe"
 cp packaging/windows/README.txt "$stage/README.txt"
+cp LICENSE THIRD_PARTY_NOTICES.txt "$stage/"
 
 zipfile=$dist/$name.zip
 rm -f "$zipfile"

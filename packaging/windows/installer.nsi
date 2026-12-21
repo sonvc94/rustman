@@ -45,6 +45,8 @@ Section "Rustman" SecMain
   SetOutPath "$INSTDIR"
   File "${SRCDIR}\Rustman.exe"
   File "${SRCDIR}\rustman-cli.exe"
+  File "${SRCDIR}\LICENSE"
+  File "${SRCDIR}\THIRD_PARTY_NOTICES.txt"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
@@ -69,6 +71,8 @@ SectionEnd
 Section "Uninstall"
   Delete "$INSTDIR\Rustman.exe"
   Delete "$INSTDIR\rustman-cli.exe"
+  Delete "$INSTDIR\LICENSE"
+  Delete "$INSTDIR\THIRD_PARTY_NOTICES.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk"

@@ -58,6 +58,8 @@ On Windows, build natively with the MSVC toolchain (`cargo build --release`). Fr
 
 ### Release builds
 
+Rustman is MIT licensed (`LICENSE`). `THIRD_PARTY_NOTICES.txt` lists the licences of every crate and font in the binaries; regenerate it with `scripts/gen-notices.py` after changing dependencies (`release.sh` fails if it is stale).
+
 `scripts/release.sh` builds every release file into `dist/` from a clean checkout on macOS: the universal DMG, the Windows zip and installer, `RELEASE_NOTES.md` and `SHA256SUMS.txt`. Add `--copy-to <dir>` to copy them somewhere. `scripts/release-macos.sh` and `scripts/release-windows.sh` run each half on its own.
 
 Tools needed (macOS, one time):

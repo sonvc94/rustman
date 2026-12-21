@@ -10,6 +10,7 @@ copy_to=
 if [ "${1:-}" = "--copy-to" ]; then copy_to=${2:?--copy-to needs a directory}; fi
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 
+scripts/gen-notices.py --check
 scripts/release-macos.sh
 scripts/release-windows.sh
 
