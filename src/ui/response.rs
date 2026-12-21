@@ -3,7 +3,7 @@
 use crate::app::{Action, RustmanApp};
 use crate::tabs::{BodyView, RespView};
 use crate::theme::status_color;
-use crate::ui::highlight::{json_job, plain_job};
+use crate::ui::highlight::{find_matches, json_job, mark_matches, plain_job};
 use crate::ui::widgets::sub_tabs;
 use egui::{RichText, Ui};
 use rustman_core::http::format_size;
@@ -117,6 +117,11 @@ impl RustmanApp {
                             };
                             copy = Some(text);
                         }
+                        let find_tip = if cfg!(target_os = "macos") { "Find in response (⌘F)" } else { "Find in response (Ctrl+F)" };
+                        if ui.selectable_label(t.find.open, "🔍 Find").on_hover_text(find_tip).clicked() {
+                            t.find.open = !t.find.open;
+                            t.find.focus = t.find.open;
+                        }
                     });
                 });
                 ui.add_space(4.0);
@@ -126,6 +131,15 @@ impl RustmanApp {
                 };
                 let truncated = text.len() > MAX_DISPLAY_BYTES;
                 let shown = if truncated { truncate_at_char(text, MAX_DISPLAY_BYTES) } else { text };
+                let matches = if t.find.open { find_matches(shown, &t.find.query) } else { Vec::new() };
+                if t.find.open {
+                    find_bar(ui, &mut t.find, matches.len(), &c);
+                    ui.add_space(2.0);
+                }
+                let find = &mut t.find;
+                if find.current >= matches.len() {
+                    find.current = 0;
+                }
                 if truncated {
                     ui.label(
                         RichText::new(format!(
@@ -153,12 +167,22 @@ impl RustmanApp {
                                     return;
                                 }
                                 let wrap = ui.available_width();
-                                let job = if highlight {
+                                let mut job = if highlight {
                                     json_job(shown, &c, font.clone(), wrap)
                                 } else {
                                     plain_job(shown, c.text, font.clone(), wrap)
                                 };
-                                ui.add(egui::Label::new(job).selectable(true));
+                                mark_matches(&mut job, &matches, find.current, c.accent.gamma_multiply(0.25), c.warning.gamma_multiply(0.45));
+                                let galley = ui.ctx().fonts_mut(|f| f.layout_job(job));
+                                let label = ui.add(egui::Label::new(galley.clone()).selectable(true));
+                                if find.scroll {
+                                    find.scroll = false;
+                                    if let Some(m) = matches.get(find.current) {
+                                        let ci = shown[..m.start].chars().count();
+                                        let r = galley.pos_from_cursor(egui::text::CCursor::new(ci)).translate(label.rect.min.to_vec2());
+                                        ui.scroll_to_rect(r.expand(24.0), Some(egui::Align::Center));
+                                    }
+                                }
                             });
                     });
             }
@@ -198,4 +222,50 @@ fn truncate_at_char(s: &str, max: usize) -> &str {
         end -= 1;
     }
     &s[..end]
+}
+
+/// Query field, match counter and navigation for find-in-response.
+fn find_bar(ui: &mut Ui, find: &mut crate::tabs::FindBar, count: usize, c: &crate::theme::Colors) {
+    ui.horizontal(|ui| {
+        let edit = ui.add(
+            egui::TextEdit::singleline(&mut find.query)
+                .id_salt("resp_find_query")
+                .hint_text("Find in response")
+                .desired_width(220.0),
+        );
+        if find.focus {
+            find.focus = false;
+            edit.request_focus();
+        }
+        if edit.changed() {
+            find.current = 0;
+            find.scroll = true;
+        }
+        let (enter, shift, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.modifiers.shift, i.key_pressed(egui::Key::Escape)));
+        let label = match (find.query.is_empty(), count) {
+            (true, _) => String::new(),
+            (false, 0) => "No results".into(),
+            (false, n) => format!("{} of {n}", find.current.min(n - 1) + 1),
+        };
+        ui.label(RichText::new(label).small().color(if count == 0 && !find.query.is_empty() { c.error } else { c.text_secondary }));
+        let step = |find: &mut crate::tabs::FindBar, back: bool| {
+            if count > 0 {
+                find.current = if back { (find.current + count - 1) % count } else { (find.current + 1) % count };
+                find.scroll = true;
+            }
+        };
+        if ui.add_enabled(count > 0, egui::Button::new("Prev").small()).on_hover_text("Previous match (Shift+Enter)").clicked() {
+            step(find, true);
+        }
+        if ui.add_enabled(count > 0, egui::Button::new("Next").small()).on_hover_text("Next match (Enter)").clicked() {
+            step(find, false);
+        }
+        if edit.lost_focus() && enter {
+            step(find, shift);
+            find.focus = true;
+        }
+        if ui.small_button("Close").clicked() || (escape && (edit.has_focus() || edit.lost_focus())) {
+            find.open = false;
+        }
+    });
 }

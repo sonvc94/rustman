@@ -41,11 +41,13 @@ impl RustmanApp {
     pub fn performance_view(&mut self, ui: &mut Ui, i: usize) {
         let c = self.colors();
         let tab_id = self.tabs[i].id;
+        // Leave the results at least ~480 pt; the editor gives way first.
+        let max = (ui.available_width() - 440.0).clamp(320.0, 560.0);
         egui::Panel::left(("perf_config", tab_id))
             .resizable(true)
-            .default_size(390.0)
-            .min_size(330.0)
-            .max_size(560.0)
+            .default_size(390.0_f32.min(max))
+            .min_size(320.0)
+            .max_size(max)
             .frame(Frame::new().fill(c.surface).inner_margin(Margin::symmetric(14, 10)).stroke(Stroke::new(1.0, c.border)))
             .show(ui, |ui| {
                 ui.set_min_height(ui.available_height());
@@ -188,13 +190,18 @@ impl RustmanApp {
         section(ui, "Load profile", c);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            for k in ProfileKind::ALL {
+            // Share the row by label width, measured before any is added.
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            let natural = ProfileKind::ALL.map(|k| text_w(ui, k.label(), &font) + 12.0);
+            let extra = ((ui.available_width() - natural.iter().sum::<f32>()) / 3.0).clamp(0.0, 40.0);
+            for (k, w) in ProfileKind::ALL.into_iter().zip(natural) {
+                let w = (w + extra).floor();
                 let on = cfg.kind == k;
                 let b = egui::Button::new(RichText::new(k.label()).color(if on { c.on_accent } else { c.text }))
                     .fill(if on { c.accent } else { c.input })
                     .stroke(Stroke::new(1.0, c.border))
                     .corner_radius(0.0);
-                if ui.add_sized(Vec2::new((ui.available_width() / 3.0).clamp(90.0, 130.0), 26.0), b).clicked() {
+                if ui.add_sized(Vec2::new(w, 26.0), b).clicked() {
                     cfg.kind = k;
                 }
             }
@@ -307,21 +314,23 @@ impl RustmanApp {
         ui.horizontal(|ui| {
             let label = if live.is_some() { "running" } else { s.status_label() };
             pill(ui, &label.to_uppercase(), status_color(label, &c));
-            ui.label(RichText::new(&s.scenario).strong().size(15.0).color(c.text));
-            ui.label(
-                RichText::new(s.started_at.with_timezone(&chrono::Local).format("%b %-d, %H:%M:%S").to_string())
-                    .small()
-                    .color(c.text_secondary),
-            );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if live.is_none() {
-                    if ui.button("Export HTML").on_hover_text("Save a self-contained HTML report").clicked() {
-                        self.actions.push(Action::ExportLoad { tab: i, html: true });
-                    }
-                    if ui.button("Export JSON").clicked() {
-                        self.actions.push(Action::ExportLoad { tab: i, html: false });
-                    }
+                    ui.menu_button("Export ▾", |ui| {
+                        if ui.button("HTML report…").on_hover_text("Save a self-contained HTML report").clicked() {
+                            self.actions.push(Action::ExportLoad { tab: i, html: true });
+                        }
+                        if ui.button("JSON summary…").clicked() {
+                            self.actions.push(Action::ExportLoad { tab: i, html: false });
+                        }
+                    });
                 }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let when = s.started_at.with_timezone(&chrono::Local).format("%b %-d, %H:%M:%S").to_string();
+                    ui.add(egui::Label::new(RichText::new(&s.scenario).strong().size(15.0).color(c.text)).truncate())
+                        .on_hover_text(format!("{} · {when}", s.scenario));
+                    ui.add(egui::Label::new(RichText::new(when).small().color(c.text_secondary)).truncate());
+                });
             });
         });
         ui.label(RichText::new(s.options.profile.describe()).small().color(c.text_secondary));
@@ -569,10 +578,22 @@ fn metric_cards(ui: &mut Ui, s: &LoadSummary, live_vus: Option<u32>, c: &Colors)
         ("Error rate", format!("{}%", fmt_num(s.error_rate)), format!("{} failed", s.failed), err_color),
     ];
     let gap = 8.0;
-    let w = ((ui.available_width() - gap * 5.0) / 6.0).max(80.0);
+    let avail = ui.available_width();
+    // Six in a row when they fit, otherwise two rows of three (or three of two).
+    let per_row = [6usize, 3, 2].into_iter().find(|n| (avail - gap * (*n as f32 - 1.0)) / *n as f32 >= 100.0).unwrap_or(2);
+    let w = ((avail - gap * (per_row as f32 - 1.0)) / per_row as f32).floor().max(80.0);
+    let mut cards = cards.into_iter().peekable();
+    while cards.peek().is_some() {
+        let row: Vec<_> = cards.by_ref().take(per_row).collect();
+        metric_card_row(ui, row, w, gap, c);
+        ui.add_space(gap);
+    }
+}
+
+fn metric_card_row(ui: &mut Ui, row: Vec<(&str, String, String, Color32)>, w: f32, gap: f32, c: &Colors) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
-        for (title, value, sub, color) in cards {
+        for (title, value, sub, color) in row {
             ui.allocate_ui_with_layout(vec2(w, 74.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                 Frame::new()
                     .fill(c.surface)
@@ -783,25 +804,10 @@ fn line_chart(ui: &mut Ui, title: &str, unit: &str, pts: &[TimePoint], lines: &[
     }
 }
 
-fn table_header(ui: &mut Ui, cols: &[&str], c: &Colors) {
-    for h in cols {
-        ui.label(RichText::new(*h).small().strong().color(c.text_secondary));
-    }
-    ui.end_row();
-}
-
-fn stats_row(ui: &mut Ui, name: &str, s: &LatencyStats, c: &Colors) {
-    ui.label(RichText::new(name).monospace().color(c.text));
-    for v in [s.avg, s.min, s.med, s.p90, s.p95, s.p99, s.max] {
-        ui.label(RichText::new(fmt_ms(v)).monospace().color(c.text));
-    }
-    ui.end_row();
-}
-
 /// Pass-rate bar: green when every check passed, red otherwise, with the rate beside it.
-fn rate_bar(ui: &mut Ui, rate: f32, c: &Colors) {
+fn rate_bar(ui: &mut Ui, rate: f32, bar_w: f32, c: &Colors) {
     ui.horizontal(|ui| {
-        let (r, _) = ui.allocate_exact_size(vec2(110.0, 8.0), Sense::hover());
+        let (r, _) = ui.allocate_exact_size(vec2(bar_w, 8.0), Sense::hover());
         let p = ui.painter();
         p.rect_filled(r, 4.0, c.input);
         let fill = if rate >= 1.0 { c.success } else { c.error };
@@ -810,7 +816,46 @@ fn rate_bar(ui: &mut Ui, rate: f32, c: &Colors) {
     });
 }
 
-fn card(ui: &mut Ui, title: &str, c: &Colors, body: impl FnOnce(&mut Ui)) {
+/// Width of `text` laid out on one line.
+fn text_w(ui: &Ui, text: &str, font: &FontId) -> f32 {
+    ui.painter().layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE).size().x
+}
+
+/// A fixed-width grid cell with its text right-aligned (numbers line up).
+fn num_cell(ui: &mut Ui, w: f32, text: RichText) {
+    let h = ui.spacing().interact_size.y;
+    ui.allocate_ui_with_layout(vec2(w, h), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.label(text);
+    });
+}
+
+/// Fixed-width left-aligned grid cell.
+/// Fixed-width left-aligned grid cell; text that does not fit ends in "…".
+fn text_cell(ui: &mut Ui, w: f32, text: RichText) -> egui::Response {
+    let h = ui.spacing().interact_size.y;
+    ui.allocate_ui_with_layout(vec2(w, h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.add(egui::Label::new(text).truncate())
+    })
+    .inner
+}
+
+/// Shrinks the `flex` columns (proportionally, not below `min`) so that the
+/// whole row fits `avail`; other columns keep their natural width.
+fn fit_columns(widths: &mut [f32], flex: &[usize], gap: f32, avail: f32, min: f32) {
+    let total: f32 = widths.iter().map(|w| w + gap).sum();
+    let flex_total: f32 = flex.iter().map(|k| widths[*k]).sum();
+    if total <= avail || flex_total <= 0.0 {
+        return;
+    }
+    let room = (flex_total - (total - avail)).max(0.0);
+    for k in flex {
+        widths[*k] = (widths[*k] * room / flex_total).max(min).floor();
+    }
+}
+
+const COL_GAP: f32 = 14.0;
+
+fn card(ui: &mut Ui, title: &str, c: &Colors, body: impl FnOnce(&mut Ui, f32)) {
     Frame::new()
         .fill(c.surface)
         .stroke(Stroke::new(1.0, c.border))
@@ -820,50 +865,114 @@ fn card(ui: &mut Ui, title: &str, c: &Colors, body: impl FnOnce(&mut Ui)) {
             ui.set_width(ui.available_width());
             ui.label(RichText::new(title).strong().color(c.text));
             ui.add_space(4.0);
-            // Wide tables scroll sideways instead of spilling out of the card.
-            egui::ScrollArea::horizontal().id_salt(("perf_card", title)).show(ui, body);
+            let width = ui.available_width();
+            // Tables pick a layout that fits `width`; anything still wider
+            // scrolls sideways instead of spilling out of the card.
+            egui::ScrollArea::horizontal().id_salt(("perf_card", title)).show(ui, |ui| body(ui, width));
         });
 }
 
-/// The k6-style metrics block.
+/// The k6-style metrics block. Wide panes get k6's one-row-per-metric
+/// table; narrow ones get it transposed so no column is cut off.
 fn summary_table(ui: &mut Ui, s: &LoadSummary, c: &Colors) {
-    card(ui, "Summary", c, |ui| {
-        egui::Grid::new("perf_latency").num_columns(8).spacing([16.0, 6.0]).striped(true).show(ui, |ui| {
-            table_header(ui, &["metric", "avg", "min", "med", "p(90)", "p(95)", "p(99)", "max"], c);
-            stats_row(ui, "http_req_duration", &s.duration, c);
-            stats_row(ui, "http_req_waiting", &s.ttfb, c);
-            stats_row(ui, "iteration_duration", &s.iteration_duration, c);
+    card(ui, "Summary", c, |ui, width| {
+        let mono = egui::TextStyle::Monospace.resolve(ui.style());
+        let small = egui::TextStyle::Small.resolve(ui.style());
+        let body = egui::TextStyle::Body.resolve(ui.style());
+        let stats = [("http_req_duration", &s.duration), ("http_req_waiting", &s.ttfb), ("iteration_duration", &s.iteration_duration)];
+        let heads = ["avg", "min", "med", "p(90)", "p(95)", "p(99)", "max"];
+        let vals = |st: &LatencyStats| [st.avg, st.min, st.med, st.p90, st.p95, st.p99, st.max].map(fmt_ms);
+        let val_w = stats.iter().flat_map(|(_, st)| vals(st)).map(|v| text_w(ui, &v, &mono)).fold(0.0, f32::max);
+        let name_w = stats.iter().map(|(n, _)| text_w(ui, n, &mono)).fold(0.0, f32::max);
+        let wide_need = name_w + 7.0 * (val_w + COL_GAP);
+        egui::Grid::new("perf_latency").min_col_width(0.0).spacing([COL_GAP, 6.0]).striped(true).show(ui, |ui| {
+            if wide_need <= width {
+                text_cell(ui, name_w, RichText::new("metric").small().strong().color(c.text_secondary));
+                for h in heads {
+                    num_cell(ui, val_w, RichText::new(h).small().strong().color(c.text_secondary));
+                }
+                ui.end_row();
+                for (name, st) in stats {
+                    text_cell(ui, name_w, RichText::new(name).monospace().color(c.text));
+                    for v in vals(st) {
+                        num_cell(ui, val_w, RichText::new(v).monospace().color(c.text));
+                    }
+                    ui.end_row();
+                }
+            } else {
+                let col_w = stats.iter().map(|(n, _)| text_w(ui, n, &small)).fold(val_w, f32::max);
+                let label_w = heads.iter().map(|h| text_w(ui, h, &body)).fold(0.0, f32::max);
+                ui.label("");
+                for (name, _) in stats {
+                    num_cell(ui, col_w, RichText::new(name).small().strong().color(c.text_secondary));
+                }
+                ui.end_row();
+                let cols = stats.map(|(_, st)| vals(st));
+                for (r, h) in heads.iter().enumerate() {
+                    text_cell(ui, label_w, RichText::new(*h).color(c.text_secondary));
+                    for col in &cols {
+                        num_cell(ui, col_w, RichText::new(&col[r]).monospace().color(c.text));
+                    }
+                    ui.end_row();
+                }
+            }
         });
         ui.add_space(8.0);
-        egui::Grid::new("perf_totals").num_columns(4).spacing([22.0, 6.0]).show(ui, |ui| {
-            let kv = |ui: &mut Ui, k: &str, v: String| {
-                ui.label(RichText::new(k).color(c.text_secondary));
-                ui.label(RichText::new(v).monospace().color(c.text));
-            };
-            kv(ui, "http_reqs", format!("{}  ({:.2}/s)", s.requests, s.rps));
-            kv(ui, "iterations", format!("{}  ({:.2}/s)", s.iterations, s.iterations_per_sec));
-            ui.end_row();
-            kv(ui, "http_req_failed", format!("{}%  ({} of {})", fmt_num(s.error_rate), s.failed, s.requests));
-            kv(ui, "checks", format!("{}%  ({} passed / {} failed)", fmt_num(s.checks_rate()), s.checks_passed, s.checks_failed));
-            ui.end_row();
-            kv(ui, "data_sent", fmt_bytes(s.data_sent));
-            kv(ui, "data_received", fmt_bytes(s.data_received));
-            ui.end_row();
-            kv(ui, "vus_max", s.vus_max.to_string());
-            kv(ui, "duration", format!("{:.1}s", s.duration_secs));
-            ui.end_row();
+        let totals = [
+            ("http_reqs", format!("{}  ({:.2}/s)", s.requests, s.rps)),
+            ("iterations", format!("{}  ({:.2}/s)", s.iterations, s.iterations_per_sec)),
+            ("http_req_failed", format!("{}%  ({} of {})", fmt_num(s.error_rate), s.failed, s.requests)),
+            ("checks", format!("{}%  ({} passed / {} failed)", fmt_num(s.checks_rate()), s.checks_passed, s.checks_failed)),
+            ("data_sent", fmt_bytes(s.data_sent)),
+            ("data_received", fmt_bytes(s.data_received)),
+            ("vus_max", s.vus_max.to_string()),
+            ("duration", format!("{:.1}s", s.duration_secs)),
+        ];
+        let key_w = totals.iter().map(|(k, _)| text_w(ui, k, &body)).fold(0.0, f32::max);
+        let v_w = totals.iter().map(|(_, v)| text_w(ui, v, &mono)).fold(0.0, f32::max);
+        let pairs_per_row = if 2.0 * (key_w + v_w) + 3.0 * 22.0 <= width { 2 } else { 1 };
+        egui::Grid::new("perf_totals").min_col_width(0.0).spacing([22.0, 6.0]).show(ui, |ui| {
+            for (n, (k, v)) in totals.into_iter().enumerate() {
+                text_cell(ui, key_w, RichText::new(k).color(c.text_secondary));
+                text_cell(ui, v_w, RichText::new(v).monospace().color(c.text));
+                if n % pairs_per_row == pairs_per_row - 1 {
+                    ui.end_row();
+                }
+            }
         });
     });
 }
 
 fn thresholds_table(ui: &mut Ui, s: &LoadSummary, c: &Colors) {
-    card(ui, "Thresholds", c, |ui| {
+    card(ui, "Thresholds", c, |ui, width| {
         if s.thresholds.is_empty() {
             ui.label(RichText::new("No thresholds were set for this run.").color(c.text_secondary));
             return;
         }
-        egui::Grid::new("perf_thresholds").num_columns(4).spacing([22.0, 6.0]).show(ui, |ui| {
-            table_header(ui, &["", "threshold", "actual", "result"], c);
+        let mono = egui::TextStyle::Monospace.resolve(ui.style());
+        let body = egui::TextStyle::Body.resolve(ui.style());
+        let small = egui::TextStyle::Small.resolve(ui.style());
+        let actual = |t: &rustman_core::load::ThresholdResult| {
+            let unit = t.threshold.metric.unit();
+            match unit {
+                "ms" => fmt_ms(t.actual),
+                "%" => format!("{}%", fmt_num(t.actual)),
+                _ => format!("{}{unit}", fmt_num(t.actual)),
+            }
+        };
+        let mut w = [14.0, text_w(ui, "threshold", &small), text_w(ui, "actual", &small), text_w(ui, "result", &small)];
+        for t in &s.thresholds {
+            w[1] = w[1].max(text_w(ui, &t.label, &mono));
+            w[2] = w[2].max(text_w(ui, &actual(t), &mono));
+            w[3] = w[3].max(text_w(ui, "failed", &body).max(text_w(ui, "passed", &body)));
+        }
+        fit_columns(&mut w, &[1], COL_GAP, width, 80.0);
+        egui::Grid::new("perf_thresholds").min_col_width(0.0).spacing([COL_GAP, 6.0]).show(ui, |ui| {
+            ui.label("");
+            text_cell(ui, w[1], RichText::new("threshold").small().strong().color(c.text_secondary));
+            num_cell(ui, w[2], RichText::new("actual").small().strong().color(c.text_secondary));
+            text_cell(ui, w[3], RichText::new("result").small().strong().color(c.text_secondary));
+            ui.end_row();
             for t in &s.thresholds {
                 let col = if t.passed { c.success } else { c.error };
                 // Painted mark: the emoji font ignores text colour for ✔/✖.
@@ -876,15 +985,9 @@ fn thresholds_table(ui: &mut Ui, s: &LoadSummary, c: &Colors) {
                     p.line_segment([r.left_top() + vec2(3.0, 3.0), r.right_bottom() - vec2(3.0, 3.0)], k);
                     p.line_segment([r.right_top() + vec2(-3.0, 3.0), r.left_bottom() + vec2(3.0, -3.0)], k);
                 }
-                ui.label(RichText::new(&t.label).monospace().color(c.text));
-                let unit = t.threshold.metric.unit();
-                let actual = match unit {
-                    "ms" => fmt_ms(t.actual),
-                    "%" => format!("{}%", fmt_num(t.actual)),
-                    _ => format!("{}{unit}", fmt_num(t.actual)),
-                };
-                ui.label(RichText::new(actual).monospace().color(c.text));
-                ui.label(RichText::new(if t.passed { "passed" } else { "failed" }).color(col));
+                text_cell(ui, w[1], RichText::new(&t.label).monospace().color(c.text)).on_hover_text(&t.label);
+                num_cell(ui, w[2], RichText::new(actual(t)).monospace().color(c.text));
+                text_cell(ui, w[3], RichText::new(if t.passed { "passed" } else { "failed" }).color(col));
                 ui.end_row();
             }
         });
@@ -892,24 +995,76 @@ fn thresholds_table(ui: &mut Ui, s: &LoadSummary, c: &Colors) {
 }
 
 fn requests_table(ui: &mut Ui, s: &LoadSummary, c: &Colors) {
-    card(ui, "Requests", c, |ui| {
-        egui::Grid::new("perf_steps").num_columns(9).spacing([14.0, 6.0]).striped(true).show(ui, |ui| {
-            table_header(ui, &["request", "count", "failed", "req/s", "avg", "p(95)", "p(99)", "max", "statuses"], c);
-            for st in &s.steps {
-                ui.horizontal(|ui| {
-                    let m = Method::ALL.into_iter().find(|m| m.as_str() == st.method).unwrap_or(Method::Get);
-                    method_label(ui, m, c, 38.0);
-                    ui.label(RichText::new(short(&st.name, 28)).color(c.text)).on_hover_text(&st.url);
-                });
-                ui.label(RichText::new(st.requests.to_string()).monospace().color(c.text));
-                ui.label(RichText::new(st.failed.to_string()).monospace().color(if st.failed > 0 { c.error } else { c.text }));
-                ui.label(RichText::new(format!("{:.1}", st.rps)).monospace().color(c.text));
-                for v in [st.duration.avg, st.duration.p95, st.duration.p99, st.duration.max] {
-                    ui.label(RichText::new(fmt_ms(v)).monospace().color(c.text));
-                }
+    card(ui, "Requests", c, |ui, width| {
+        const HEADS: [&str; 9] = ["request", "count", "failed", "req/s", "avg", "p(95)", "p(99)", "max", "statuses"];
+        let mono = egui::TextStyle::Monospace.resolve(ui.style());
+        let small = egui::TextStyle::Small.resolve(ui.style());
+        let body = egui::TextStyle::Body.resolve(ui.style());
+        let rows: Vec<[String; 9]> = s
+            .steps
+            .iter()
+            .map(|st| {
                 let mut parts: Vec<String> = st.statuses.iter().map(|(code, n)| format!("{code}×{n}")).collect();
                 parts.extend(st.errors.iter().map(|(e, n)| format!("{e}×{n}")));
-                ui.label(RichText::new(parts.join("  ")).small().color(c.text_secondary));
+                [
+                    short(&st.name, 28),
+                    st.requests.to_string(),
+                    st.failed.to_string(),
+                    format!("{:.1}", st.rps),
+                    fmt_ms(st.duration.avg),
+                    fmt_ms(st.duration.p95),
+                    fmt_ms(st.duration.p99),
+                    fmt_ms(st.duration.max),
+                    parts.join("  "),
+                ]
+            })
+            .collect();
+        let mut widths = [0.0f32; 9];
+        for (k, h) in HEADS.iter().enumerate() {
+            widths[k] = text_w(ui, h, &small);
+        }
+        for r in &rows {
+            widths[0] = widths[0].max(42.0 + text_w(ui, &r[0], &body));
+            for k in 1..8 {
+                widths[k] = widths[k].max(text_w(ui, &r[k], &mono));
+            }
+            widths[8] = widths[8].max(text_w(ui, &r[8], &small));
+        }
+        // Drop the least important columns until the table fits; statuses
+        // stay available on the request name's tooltip.
+        let mut show = [true; 9];
+        let need = |show: &[bool; 9]| (0..9).filter(|k| show[*k]).map(|k| widths[k] + COL_GAP).sum::<f32>();
+        for drop in [6, 3, 8, 7] {
+            if need(&show) <= width {
+                break;
+            }
+            show[drop] = false;
+        }
+        // Still too wide: the request name gives way (full name on hover).
+        let over = need(&show) - width;
+        if over > 0.0 {
+            widths[0] = (widths[0] - over).max(42.0 + 60.0).floor();
+        }
+        egui::Grid::new("perf_steps").min_col_width(0.0).spacing([COL_GAP, 6.0]).striped(true).show(ui, |ui| {
+            for (k, h) in HEADS.iter().enumerate().filter(|(k, _)| show[*k]) {
+                let t = RichText::new(*h).small().strong().color(c.text_secondary);
+                if k == 0 || k == 8 { text_cell(ui, widths[k], t); } else { num_cell(ui, widths[k], t) }
+            }
+            ui.end_row();
+            for (st, r) in s.steps.iter().zip(&rows) {
+                ui.allocate_ui_with_layout(vec2(widths[0], ui.spacing().interact_size.y), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let m = Method::ALL.into_iter().find(|m| m.as_str() == st.method).unwrap_or(Method::Get);
+                    method_label(ui, m, c, 38.0);
+                    ui.add(egui::Label::new(RichText::new(&r[0]).color(c.text)).truncate())
+                        .on_hover_text(format!("{}\n{}\n{}", st.name, st.url, r[8]));
+                });
+                for k in (1..8).filter(|k| show[*k]) {
+                    let color = if k == 2 && st.failed > 0 { c.error } else { c.text };
+                    num_cell(ui, widths[k], RichText::new(&r[k]).monospace().color(color));
+                }
+                if show[8] {
+                    text_cell(ui, widths[8], RichText::new(&r[8]).small().color(c.text_secondary));
+                }
                 ui.end_row();
             }
         });
@@ -917,23 +1072,44 @@ fn requests_table(ui: &mut Ui, s: &LoadSummary, c: &Colors) {
 }
 
 fn checks_table(ui: &mut Ui, s: &LoadSummary, c: &Colors) {
-    card(ui, "Checks", c, |ui| {
+    card(ui, "Checks", c, |ui, width| {
         let any = s.steps.iter().any(|st| !st.checks.is_empty());
         if !any {
             ui.label(RichText::new("No checks were set for this run.").color(c.text_secondary));
             return;
         }
-        egui::Grid::new("perf_checks").num_columns(5).spacing([22.0, 6.0]).striped(true).show(ui, |ui| {
-            table_header(ui, &["request", "check", "passed", "failed", "rate"], c);
+        let mono = egui::TextStyle::Monospace.resolve(ui.style());
+        let body = egui::TextStyle::Body.resolve(ui.style());
+        let small = egui::TextStyle::Small.resolve(ui.style());
+        let heads = ["request", "check", "passed", "failed", "rate"];
+        let mut w: Vec<f32> = heads.iter().map(|h| text_w(ui, h, &small)).collect();
+        for st in &s.steps {
+            for ck in &st.checks {
+                w[0] = w[0].max(text_w(ui, &st.name, &body));
+                w[1] = w[1].max(text_w(ui, &ck.label, &mono));
+                w[2] = w[2].max(text_w(ui, &ck.passes.to_string(), &mono));
+                w[3] = w[3].max(text_w(ui, &ck.fails.to_string(), &mono));
+            }
+        }
+        let pct_w = text_w(ui, "100.0%", &mono) + ui.spacing().item_spacing.x;
+        let bar_w = if w.iter().take(4).sum::<f32>() + 110.0 + pct_w + 5.0 * COL_GAP <= width { 110.0 } else { 48.0 };
+        w[4] = bar_w + pct_w;
+        fit_columns(&mut w, &[0, 1], COL_GAP, width, 60.0);
+        egui::Grid::new("perf_checks").min_col_width(0.0).spacing([COL_GAP, 6.0]).striped(true).show(ui, |ui| {
+            for (k, h) in heads.iter().enumerate() {
+                let t = RichText::new(*h).small().strong().color(c.text_secondary);
+                if k == 2 || k == 3 { num_cell(ui, w[k], t) } else { text_cell(ui, w[k], t); }
+            }
+            ui.end_row();
             for st in &s.steps {
                 for ck in &st.checks {
-                    ui.label(RichText::new(&st.name).color(c.text));
-                    ui.label(RichText::new(&ck.label).monospace().color(c.text));
-                    ui.label(RichText::new(ck.passes.to_string()).monospace().color(c.success));
-                    ui.label(RichText::new(ck.fails.to_string()).monospace().color(if ck.fails > 0 { c.error } else { c.text }));
+                    text_cell(ui, w[0], RichText::new(&st.name).color(c.text)).on_hover_text(&st.name);
+                    text_cell(ui, w[1], RichText::new(&ck.label).monospace().color(c.text)).on_hover_text(&ck.label);
+                    num_cell(ui, w[2], RichText::new(ck.passes.to_string()).monospace().color(c.success));
+                    num_cell(ui, w[3], RichText::new(ck.fails.to_string()).monospace().color(if ck.fails > 0 { c.error } else { c.text }));
                     let total = ck.passes + ck.fails;
                     let rate = if total == 0 { 0.0 } else { ck.passes as f32 / total as f32 };
-                    rate_bar(ui, rate, c);
+                    rate_bar(ui, rate, bar_w, c);
                     ui.end_row();
                 }
             }

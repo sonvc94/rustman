@@ -72,6 +72,8 @@ pub struct Settings {
     pub dark: Palette,
     /// UI zoom factor.
     pub zoom: f32,
+    /// SSL verification, timeout and redirects for sends and load runs.
+    pub request: rustman_core::RequestSettings,
 }
 
 impl Default for Settings {
@@ -82,6 +84,7 @@ impl Default for Settings {
             light: Palette::LIGHT,
             dark: Palette::DARK,
             zoom: 1.0,
+            request: rustman_core::RequestSettings::default(),
         }
     }
 }

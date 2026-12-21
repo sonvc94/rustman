@@ -17,6 +17,8 @@ pub enum Dialog {
         collection: Option<String>,
         folder: Option<String>,
         new_collection: String,
+        /// Close the tab once saved (Save from the unsaved-changes prompt).
+        close_after: bool,
     },
     ConfirmDelete {
         label: String,
@@ -46,7 +48,14 @@ impl RustmanApp {
                 collection,
                 folder,
                 new_collection,
-            } => self.save_as_dialog(ui, *tab, name, collection, folder, new_collection),
+                close_after,
+            } => {
+                let out = self.save_as_dialog(ui, *tab, name, collection, folder, new_collection);
+                if matches!(out, Outcome::Close) && *close_after && self.tabs.get(*tab).is_some_and(|t| !t.is_dirty()) {
+                    self.actions.push(Action::ForceCloseTab(*tab));
+                }
+                out
+            }
             Dialog::ConfirmDelete { label, action } => {
                 ui.set_width(380.0);
                 ui.heading(format!("Delete {label}?"));
@@ -69,12 +78,12 @@ impl RustmanApp {
                 ui.set_width(420.0);
                 ui.heading("Unsaved changes");
                 ui.add_space(6.0);
-                ui.label("This tab has unsaved changes. Close it anyway?");
+                ui.label("This tab has unsaved changes. Save them before closing?");
                 ui.add_space(12.0);
                 let mut out = Outcome::Keep;
                 ui.horizontal(|ui| {
                     if ui.button("Save").clicked() {
-                        self.actions.push(Action::Save(*tab));
+                        self.actions.push(Action::SaveAndClose(*tab));
                         out = Outcome::Close;
                     }
                     if ui.button("Don't save").clicked() {
@@ -131,6 +140,43 @@ impl RustmanApp {
             ui.add(egui::Slider::new(&mut self.settings.zoom, 0.75..=1.5).step_by(0.05).suffix("×"));
             ui.end_row();
         });
+        ui.add_space(10.0);
+        ui.label(RichText::new("Requests").strong());
+        ui.add_space(4.0);
+        let r = &mut self.settings.request;
+        egui::Grid::new("request_settings_grid").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
+            ui.label("SSL certificate verification");
+            let label = if r.verify_ssl { "On" } else { "Off (accept self-signed)" };
+            ui.checkbox(&mut r.verify_ssl, label)
+                .on_hover_text("Turn off to reach servers with self-signed or expired certificates");
+            ui.end_row();
+
+            ui.label("Request timeout");
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut r.timeout_ms).range(0..=600_000).speed(100.0).suffix(" ms"));
+                ui.label(
+                    RichText::new(if r.timeout_ms == 0 { "no timeout" } else { "0 = no timeout" })
+                        .small()
+                        .color(c.text_secondary),
+                );
+            });
+            ui.end_row();
+
+            ui.label("Follow redirects");
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut r.follow_redirects, "");
+                ui.add_enabled(
+                    r.follow_redirects,
+                    egui::DragValue::new(&mut r.max_redirects).range(0..=50).prefix("max "),
+                );
+            });
+            ui.end_row();
+        });
+        ui.label(
+            RichText::new("Applied to every send and to performance tests (which keep their own timeout).")
+                .small()
+                .color(c.text_secondary),
+        );
         ui.add_space(10.0);
         let theme_name = match self.settings.theme {
             ThemeMode::Light => "Light",
@@ -191,7 +237,7 @@ impl RustmanApp {
         ui.heading("Import");
         ui.add_space(4.0);
         ui.label(
-            RichText::new("Import a Postman Collection v2.1 / v2.0 file, or paste collection JSON or a cURL command.")
+            RichText::new("Import a Postman Collection v2.1 / v2.0 or Environment / Globals file, or paste JSON or a cURL command.")
                 .color(c.text_secondary),
         );
         ui.add_space(8.0);

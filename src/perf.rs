@@ -3,7 +3,7 @@
 
 use crate::app::{RustmanApp, ToastKind};
 use crate::tabs::{SidebarSection, Tab, TabKind};
-use rustman_core::{EngineOptions, Item};
+use rustman_core::Item;
 use rustman_core::load::{
     Check, CheckRule, LOAD_RUNS_LIMIT, LoadOptions, LoadProfile, LoadSummary, LoadTest, RunControl, Scenario, Stage, Threshold, run,
 };
@@ -326,7 +326,8 @@ impl RustmanApp {
             scenario,
             options,
             vars: self.ws.var_context(Some(&col.id)),
-            engine: EngineOptions::default(),
+            // SSL and redirects follow Settings; the timeout is the test's own.
+            engine: self.settings.request.engine_options(),
         };
         let runtime = self.load_runtime.get_or_insert_with(|| {
             let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(2, 16);
@@ -417,10 +418,8 @@ impl RustmanApp {
         } else {
             ("json", "JSON", s.to_json())
         };
-        if let Some(path) = rfd::FileDialog::new()
-            .set_file_name(format!("{base}.{ext}"))
-            .add_filter(filter, &[ext])
-            .save_file()
+        if let Some(path) =
+            crate::automation::save_file(rfd::FileDialog::new().set_file_name(format!("{base}.{ext}")).add_filter(filter, &[ext]))
         {
             match std::fs::write(&path, text) {
                 Ok(()) => self.toast(ToastKind::Info, format!("Exported to {}", path.display())),

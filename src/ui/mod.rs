@@ -335,22 +335,38 @@ impl RustmanApp {
             .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-16.0, -40.0))
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
-                for t in &self.toasts {
+                let mut dismiss = None;
+                for (i, t) in self.toasts.iter().enumerate() {
                     let color = match t.kind {
                         ToastKind::Info => c.success,
                         ToastKind::Warning => c.warning,
                         ToastKind::Error => c.error,
                     };
-                    Frame::new()
+                    let shown = Frame::new()
                         .fill(c.surface)
                         .stroke(Stroke::new(1.0, color))
                         .corner_radius(6.0)
                         .inner_margin(Margin::symmetric(12, 8))
                         .show(ui, |ui| {
                             ui.set_max_width(420.0);
-                            ui.label(RichText::new(&t.text).color(c.text));
+                            ui.horizontal(|ui| {
+                                ui.add(egui::Label::new(RichText::new(&t.text).color(c.text)).wrap().selectable(false));
+                                // Painted ×: the default font lacks ✕.
+                                let (r, resp) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::click());
+                                let k = Stroke::new(1.5, if resp.hovered() { c.text } else { c.text_secondary });
+                                let r = r.shrink(3.0);
+                                ui.painter().line_segment([r.left_top(), r.right_bottom()], k);
+                                ui.painter().line_segment([r.right_top(), r.left_bottom()], k);
+                            });
                         });
+                    // Click anywhere on a toast to dismiss it.
+                    if ui.interact(shown.response.rect, ui.scope_id().with(("toast", i)), egui::Sense::click()).on_hover_text("Click to dismiss").clicked() {
+                        dismiss = Some(i);
+                    }
                     ui.add_space(6.0);
+                }
+                if let Some(i) = dismiss {
+                    self.toasts.remove(i);
                 }
             });
     }

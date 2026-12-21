@@ -12,6 +12,12 @@
 //! (open a Performance tab), `perf-run` (start the active tab's test),
 //! `perf-stop`, `perf-wait` (until the active test has finished) and
 //! `perf-view=overview|requests|checks`.
+//! Real input (injected before egui sees the frame, so widgets react as to
+//! a user): `size=<W>x<H>` (window inner size in points), `click=<x>,<y>`,
+//! `right-click=<x>,<y>` (points, top-left origin), `scroll=<x>,<y>,<dy>`
+//! (mouse wheel over a point; negative `dy` scrolls down), `dialog=<path>`
+//! (the next native file dialog is skipped and answers `path`), `key=<[cmd+][shift+]name>`
+//! (e.g. `key=cmd+w`, `key=escape`, `key=cmd+f`) and `type=<text>`.
 
 use crate::app::{Action, RustmanApp};
 use crate::perf::ResultView;
@@ -23,6 +29,24 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub const ENV_VAR: &str = "RUSTMAN_AUTOMATION";
+
+/// Paths queued by `dialog=<path>`: the next file dialog returns one of them
+/// instead of showing the native panel, so the code behind it can be checked.
+static DIALOG_ANSWERS: Mutex<VecDeque<PathBuf>> = Mutex::new(VecDeque::new());
+
+fn queued_dialog_answer() -> Option<PathBuf> {
+    DIALOG_ANSWERS.lock().ok()?.pop_front()
+}
+
+/// `rfd` save dialog, answered by automation when a path is queued.
+pub fn save_file(dialog: rfd::FileDialog) -> Option<PathBuf> {
+    queued_dialog_answer().or_else(|| dialog.save_file())
+}
+
+/// `rfd` open dialog, answered by automation when a path is queued.
+pub fn pick_file(dialog: rfd::FileDialog) -> Option<PathBuf> {
+    queued_dialog_answer().or_else(|| dialog.pick_file())
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Step {
@@ -42,6 +66,52 @@ pub enum Step {
     PerfStop,
     PerfWait,
     PerfView(ResultView),
+    Size(f32, f32),
+    Click { x: f32, y: f32, secondary: bool },
+    Scroll { x: f32, y: f32, dy: f32 },
+    DialogAnswer(PathBuf),
+    Key(egui::Modifiers, egui::Key),
+    Type(String),
+}
+
+fn parse_point(v: &str) -> Result<(f32, f32), String> {
+    let (x, y) = v.split_once(',').ok_or_else(|| format!("bad point: {v}"))?;
+    Ok((
+        x.trim().parse().map_err(|_| format!("bad point: {v}"))?,
+        y.trim().parse().map_err(|_| format!("bad point: {v}"))?,
+    ))
+}
+
+fn parse_key(v: &str) -> Result<(egui::Modifiers, egui::Key), String> {
+    let mut mods = egui::Modifiers::NONE;
+    let mut parts: Vec<&str> = v.split('+').map(str::trim).collect();
+    let name = parts.pop().unwrap_or_default();
+    for m in parts {
+        match m.to_ascii_lowercase().as_str() {
+            // The platform's command key: ⌘ on macOS, Ctrl elsewhere.
+            "cmd" | "command" => mods = mods | egui::Modifiers::COMMAND | platform_command(),
+            "ctrl" => mods |= egui::Modifiers::CTRL,
+            "shift" => mods |= egui::Modifiers::SHIFT,
+            "alt" => mods |= egui::Modifiers::ALT,
+            _ => return Err(format!("bad key modifier: {m}")),
+        }
+    }
+    let key = match name.to_ascii_lowercase().as_str() {
+        "enter" | "return" => egui::Key::Enter,
+        "escape" | "esc" => egui::Key::Escape,
+        "tab" => egui::Key::Tab,
+        "backspace" => egui::Key::Backspace,
+        "down" => egui::Key::ArrowDown,
+        "up" => egui::Key::ArrowUp,
+        other => egui::Key::from_name(other)
+            .or_else(|| egui::Key::from_name(&other.to_ascii_uppercase()))
+            .ok_or_else(|| format!("bad key: {name}"))?,
+    };
+    Ok((mods, key))
+}
+
+fn platform_command() -> egui::Modifiers {
+    if cfg!(target_os = "macos") { egui::Modifiers::MAC_CMD } else { egui::Modifiers::CTRL }
 }
 
 pub fn parse(script: &str) -> Result<Vec<Step>, String> {
@@ -90,6 +160,30 @@ pub fn parse(script: &str) -> Result<Vec<Step>, String> {
                     "checks" => ResultView::Checks,
                     _ => return Err(format!("bad perf-view: {v}")),
                 }),
+                "size" => {
+                    let (w, h) = v.split_once('x').ok_or_else(|| format!("bad size: {v}"))?;
+                    Step::Size(
+                        w.parse().map_err(|_| format!("bad size: {v}"))?,
+                        h.parse().map_err(|_| format!("bad size: {v}"))?,
+                    )
+                }
+                "click" | "right-click" => {
+                    let (x, y) = parse_point(v)?;
+                    Step::Click { x, y, secondary: k == "right-click" }
+                }
+                "scroll" => {
+                    let mut it = v.split(',').map(|n| n.trim().parse::<f32>());
+                    match (it.next(), it.next(), it.next(), it.next()) {
+                        (Some(Ok(x)), Some(Ok(y)), Some(Ok(dy)), None) => Step::Scroll { x, y, dy },
+                        _ => return Err(format!("bad scroll: {v}")),
+                    }
+                }
+                "key" => {
+                    let (m, key) = parse_key(v)?;
+                    Step::Key(m, key)
+                }
+                "type" => Step::Type(v.to_string()),
+                "dialog" => Step::DialogAnswer(PathBuf::from(v)),
                 _ => return Err(format!("unknown step: {s}")),
             })
         })
@@ -105,6 +199,18 @@ pub struct Automation {
     waiting_send: bool,
     waiting_perf: bool,
     shot: Option<ShotSlot>,
+    /// Raw input batches, one handed to egui per frame.
+    input: VecDeque<Vec<egui::Event>>,
+}
+
+impl Automation {
+    /// Feeds the next queued input batch into this frame (see
+    /// `eframe::App::raw_input_hook`).
+    pub fn inject(&mut self, raw: &mut egui::RawInput) {
+        if let Some(batch) = self.input.pop_front() {
+            raw.events.extend(batch);
+        }
+    }
 }
 
 impl Automation {
@@ -118,6 +224,7 @@ impl Automation {
                 waiting_send: false,
                 waiting_perf: false,
                 shot: None,
+                input: VecDeque::new(),
             }),
             Err(e) => {
                 eprintln!("{ENV_VAR}: {e}");
@@ -152,6 +259,9 @@ impl RustmanApp {
                     break 'busy true;
                 }
                 auto.waiting_perf = false;
+            }
+            if !auto.input.is_empty() {
+                break 'busy true;
             }
             if let Some(shot) = &auto.shot {
                 let done = shot.lock().map(|mut g| g.take()).unwrap_or(None);
@@ -215,6 +325,54 @@ impl RustmanApp {
                     auto.waiting_perf = true;
                     auto.wait_until = Some(Instant::now() + Duration::from_millis(100));
                 }
+                Step::Size(w, h) => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h)));
+                    auto.wait_until = Some(Instant::now() + Duration::from_millis(400));
+                }
+                Step::Click { x, y, secondary } => {
+                    let pos = egui::pos2(x, y);
+                    let button = if secondary { egui::PointerButton::Secondary } else { egui::PointerButton::Primary };
+                    let press = |pressed| egui::Event::PointerButton {
+                        pos,
+                        button,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    };
+                    auto.input.extend([vec![egui::Event::PointerMoved(pos)], vec![press(true)], vec![press(false)], vec![]]);
+                    auto.wait_until = Some(Instant::now() + Duration::from_millis(150));
+                }
+                Step::DialogAnswer(path) => {
+                    if let Ok(mut q) = DIALOG_ANSWERS.lock() {
+                        q.push_back(path);
+                    }
+                }
+                Step::Scroll { x, y, dy } => {
+                    let pos = egui::pos2(x, y);
+                    let wheel = egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0.0, dy),
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Unknown,
+                        modifiers: egui::Modifiers::NONE,
+                    };
+                    auto.input.extend([vec![egui::Event::PointerMoved(pos)], vec![wheel], vec![]]);
+                    auto.wait_until = Some(Instant::now() + Duration::from_millis(400));
+                }
+                Step::Key(modifiers, key) => {
+                    let ev = |pressed| egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed,
+                        repeat: false,
+                        modifiers,
+                    };
+                    auto.input.extend([vec![ev(true)], vec![ev(false)], vec![]]);
+                    auto.wait_until = Some(Instant::now() + Duration::from_millis(150));
+                }
+                Step::Type(text) => {
+                    auto.input.extend([vec![egui::Event::Text(text)], vec![]]);
+                    auto.wait_until = Some(Instant::now() + Duration::from_millis(150));
+                }
                 Step::PerfView(v) => {
                     if let Some(p) = self.tabs.get_mut(self.active).and_then(|t| t.perf_mut()) {
                         p.view = v;
@@ -253,6 +411,17 @@ mod tests {
         assert_eq!(p[1], Step::Perf(Some("Demo".into())));
         assert_eq!(p[4], Step::PerfView(ResultView::Checks));
         assert_eq!(p[6], Step::Perf(None));
+        let i = parse("size=1100x750; click=10,20.5; right-click=3,4; key=cmd+w; key=escape; type=a b").unwrap();
+        assert_eq!(i[0], Step::Size(1100.0, 750.0));
+        assert_eq!(i[1], Step::Click { x: 10.0, y: 20.5, secondary: false });
+        assert_eq!(i[2], Step::Click { x: 3.0, y: 4.0, secondary: true });
+        assert!(matches!(&i[3], Step::Key(m, egui::Key::W) if m.command));
+        assert_eq!(i[4], Step::Key(egui::Modifiers::NONE, egui::Key::Escape));
+        assert_eq!(i[5], Step::Type("a b".into()));
+        assert_eq!(parse("scroll=5,6,-300").unwrap(), vec![Step::Scroll { x: 5.0, y: 6.0, dy: -300.0 }]);
+        assert!(parse("scroll=5,6").is_err());
+        assert_eq!(parse("dialog=/tmp/x.json").unwrap(), vec![Step::DialogAnswer(PathBuf::from("/tmp/x.json"))]);
+        assert!(parse("key=hyper+w").is_err() && parse("size=10").is_err());
         assert!(parse("bogus").is_err());
         assert!(parse("accent=12").is_err());
     }

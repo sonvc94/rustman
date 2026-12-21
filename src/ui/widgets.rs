@@ -32,9 +32,10 @@ fn vars_tooltip(text: &str, vars: &VarContext) -> Option<String> {
     }
     let mut lines = Vec::new();
     for r in refs {
-        let line = match vars.lookup(&r.name) {
-            Some(v) => format!("{{{{{}}}}} = {}", r.name, v),
-            None => format!("{{{{{}}}}} is not defined in the active environment, collection or globals", r.name),
+        let line = match (vars.lookup(&r.name), rustman_core::dynamic::describe(&r.name)) {
+            (Some(v), _) => format!("{{{{{}}}}} = {}", r.name, v),
+            (None, Some(d)) => format!("{{{{{}}}}} is a dynamic variable: {d}, generated fresh on every send", r.name),
+            (None, None) => format!("{{{{{}}}}} is not defined in the active environment, collection or globals", r.name),
         };
         if !lines.contains(&line) {
             lines.push(line);
@@ -266,7 +267,7 @@ pub fn form_table(ui: &mut Ui, id_salt: impl egui::AsIdSalt, rows: &mut Vec<Form
                     ui.horizontal(|ui| {
                         ui.set_width(vw);
                         if ui.button("Select file…").clicked()
-                            && let Some(path) = rfd::FileDialog::new().pick_file()
+                            && let Some(path) = crate::automation::pick_file(rfd::FileDialog::new())
                         {
                             row.value = path.to_string_lossy().into_owned();
                             changed = true;

@@ -67,6 +67,21 @@ pub struct RequestTab {
     pub body_view: BodyView,
     pub response: Option<ResponseView>,
     pub in_flight: Option<InFlight>,
+    /// Find-in-response bar.
+    pub find: FindBar,
+}
+
+/// State of the response body's find bar.
+#[derive(Default)]
+pub struct FindBar {
+    pub open: bool,
+    pub query: String,
+    /// Index of the highlighted match.
+    pub current: usize,
+    /// Focus the query field on the next frame.
+    pub focus: bool,
+    /// Scroll the current match into view on the next frame.
+    pub scroll: bool,
 }
 
 impl RequestTab {
@@ -80,6 +95,7 @@ impl RequestTab {
             body_view: BodyView::Pretty,
             response: None,
             in_flight: None,
+            find: FindBar::default(),
         }
     }
 

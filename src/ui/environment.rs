@@ -27,16 +27,19 @@ impl RustmanApp {
             };
             ui.horizontal(|ui| {
                 ui.heading(RichText::new(&title).color(c.text));
-                if let Some(id) = &env {
-                    let is_active = active.as_deref() == Some(id.as_str());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Export").on_hover_text("Save as a Postman environment / globals JSON file").clicked() {
+                        actions.push(Action::ExportEnvironment(env.clone()));
+                    }
+                    if let Some(id) = &env {
+                        let is_active = active.as_deref() == Some(id.as_str());
                         if is_active {
                             ui.label(RichText::new("✔ Active").color(c.success));
                         } else if ui.button("Set active").clicked() {
                             actions.push(Action::SetActiveEnvironment(Some(id.clone())));
                         }
-                    });
-                }
+                    }
+                });
             });
             let help = if env.is_none() {
                 "Global variables are available in every request. Environment and collection variables override them."
@@ -51,6 +54,7 @@ impl RustmanApp {
         });
         if changed {
             self.envs_dirty = true;
+            self.envs_edited_at = Some(std::time::Instant::now());
         }
         self.actions.extend(actions);
     }

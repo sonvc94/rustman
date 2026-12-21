@@ -8,6 +8,9 @@ use rustman_core::*;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+/// Quiet period after the last variable edit before environments.json is written.
+pub const ENV_SAVE_DELAY: Duration = Duration::from_millis(800);
+
 /// Result of a background send, delivered to the UI thread.
 pub struct SendResult {
     pub tab_id: u64,
@@ -49,6 +52,8 @@ pub enum Action {
     Send(usize),
     Cancel(usize),
     Save(usize),
+    /// Save (via Save As for a new request), then close the tab.
+    SaveAndClose(usize),
     SaveAs(usize),
     NewCollection,
     AddFolder { collection_id: String, parent: Option<String> },
@@ -70,6 +75,9 @@ pub enum Action {
     DuplicateEnvironment(String),
     ConfirmDeleteEnvironment(String),
     DeleteEnvironment(String),
+    /// Export an environment (`None`: the globals) as Postman JSON.
+    ExportEnvironment(Option<String>),
+    ImportEnvironmentFile,
     SetActiveEnvironment(Option<String>),
     ClearHistory,
     DeleteHistory(String),
@@ -101,10 +109,15 @@ pub struct RustmanApp {
     pub actions: Vec<Action>,
     pub runtime: tokio::runtime::Runtime,
     pub engine: HttpEngine,
+    /// Request settings `engine` was built with.
+    pub engine_settings: RequestSettings,
     pub tx: mpsc::Sender<SendResult>,
     pub rx: mpsc::Receiver<SendResult>,
     pub collections_dirty: bool,
     pub envs_dirty: bool,
+    /// Last keystroke in the variables editor; the file is written once
+    /// typing pauses for [`ENV_SAVE_DELAY`] (and always on exit).
+    pub envs_edited_at: Option<Instant>,
     pub history_dirty: bool,
     pub settings_dirty: bool,
     pub last_session_save: Instant,
@@ -135,9 +148,12 @@ impl RustmanApp {
             .thread_name("rustman-http")
             .build()
             .expect("tokio runtime");
+        let engine_settings = settings.request.clone();
         let engine = {
             let _guard = runtime.enter();
-            HttpEngine::new(&EngineOptions::default()).expect("HTTP client")
+            HttpEngine::new(&engine_settings.engine_options())
+                .or_else(|_| HttpEngine::new(&EngineOptions::default()))
+                .expect("HTTP client")
         };
         let (tx, rx) = mpsc::channel();
         let (load_tx, load_rx) = mpsc::channel();
@@ -157,10 +173,12 @@ impl RustmanApp {
             actions: Vec::new(),
             runtime,
             engine,
+            engine_settings,
             tx,
             rx,
             collections_dirty: false,
             envs_dirty: false,
+            envs_edited_at: None,
             history_dirty: false,
             settings_dirty: false,
             last_session_save: Instant::now(),
@@ -272,6 +290,20 @@ impl RustmanApp {
         }
     }
 
+    /// Rebuilds the HTTP client when the request settings changed.
+    /// In-flight sends keep the client they started with.
+    pub fn sync_engine(&mut self) {
+        if self.engine_settings == self.settings.request {
+            return;
+        }
+        let _guard = self.runtime.enter();
+        match HttpEngine::new(&self.settings.request.engine_options()) {
+            Ok(e) => self.engine = e,
+            Err(e) => self.toast(ToastKind::Error, format!("Could not apply request settings: {e}")),
+        }
+        self.engine_settings = self.settings.request.clone();
+    }
+
     pub fn cancel(&mut self, idx: usize) {
         if let Some(t) = self.tabs.get_mut(idx).and_then(Tab::request_mut)
             && let Some(f) = t.in_flight.take()
@@ -304,8 +336,15 @@ impl RustmanApp {
 
     // ------------------------------------------------------------ saving
 
-    fn save_tab(&mut self, idx: usize) {
-        let Some(t) = self.tabs.get_mut(idx).and_then(Tab::request_mut) else { return };
+    /// Saves the tab in place, or opens Save As for a request that is not in
+    /// a collection yet. With `close_after` the tab closes once saved.
+    fn save_tab(&mut self, idx: usize, close_after: bool) {
+        let Some(t) = self.tabs.get_mut(idx).and_then(Tab::request_mut) else {
+            if close_after && idx < self.tabs.len() {
+                self.close_tab_now(idx);
+            }
+            return;
+        };
         let saved = t
             .collection_id
             .as_ref()
@@ -314,8 +353,14 @@ impl RustmanApp {
         if saved {
             t.mark_saved();
             self.collections_dirty = true;
+            if close_after {
+                self.close_tab_now(idx);
+            }
         } else {
             self.open_save_as(idx);
+            if let Some(Dialog::SaveAs { close_after: c, .. }) = &mut self.dialog {
+                *c = close_after;
+            }
         }
     }
 
@@ -332,6 +377,7 @@ impl RustmanApp {
             collection,
             folder: None,
             new_collection: String::new(),
+            close_after: false,
         });
     }
 
@@ -351,7 +397,9 @@ impl RustmanApp {
         self.toast(ToastKind::Info, "Request saved");
     }
 
-    fn flush(&mut self) {
+    /// Writes changed data. Environment edits wait for typing to pause
+    /// unless `force` (exit) is set.
+    pub fn flush(&mut self, force: bool) {
         let mut errors = Vec::new();
         if self.collections_dirty {
             self.collections_dirty = false;
@@ -359,8 +407,10 @@ impl RustmanApp {
                 errors.push(e);
             }
         }
-        if self.envs_dirty {
+        let typing = self.envs_edited_at.is_some_and(|t| t.elapsed() < ENV_SAVE_DELAY);
+        if self.envs_dirty && (force || !typing) {
             self.envs_dirty = false;
+            self.envs_edited_at = None;
             if let Err(e) = self.ws.save_environments(&self.store) {
                 errors.push(e);
             }
@@ -398,6 +448,24 @@ impl RustmanApp {
 
     // ------------------------------------------------------------ actions
 
+    fn close_tab_now(&mut self, i: usize) {
+        if i >= self.tabs.len() {
+            return;
+        }
+        if let Some(f) = self.tabs[i].request_mut().and_then(|t| t.in_flight.take()) {
+            f.handle.abort();
+        }
+        // The run winds down and still lands in the history.
+        self.stop_load(i);
+        self.tabs.remove(i);
+        if self.tabs.is_empty() {
+            self.new_request_tab(Request::default(), None);
+        }
+        if self.active > i || self.active >= self.tabs.len() {
+            self.active = self.active.saturating_sub(1);
+        }
+    }
+
     fn find_tab_for(&self, collection_id: &str, request_id: &str) -> Option<usize> {
         self.tabs.iter().position(|t| {
             t.request()
@@ -416,22 +484,7 @@ impl RustmanApp {
                     self.apply(Action::ForceCloseTab(i), ctx);
                 }
             }
-            Action::ForceCloseTab(i) => {
-                if i < self.tabs.len() {
-                    if let Some(f) = self.tabs[i].request_mut().and_then(|t| t.in_flight.take()) {
-                        f.handle.abort();
-                    }
-                    // The run winds down and still lands in the history.
-                    self.stop_load(i);
-                    self.tabs.remove(i);
-                    if self.tabs.is_empty() {
-                        self.new_request_tab(Request::default(), None);
-                    }
-                    if self.active > i || self.active >= self.tabs.len() {
-                        self.active = self.active.saturating_sub(1);
-                    }
-                }
-            }
+            Action::ForceCloseTab(i) => self.close_tab_now(i),
             Action::OpenRequest {
                 collection_id,
                 request_id,
@@ -478,7 +531,8 @@ impl RustmanApp {
             Action::ExportLoad { tab, html } => self.export_load(tab, html),
             Action::Send(i) => self.send(i, ctx),
             Action::Cancel(i) => self.cancel(i),
-            Action::Save(i) => self.save_tab(i),
+            Action::Save(i) => self.save_tab(i, false),
+            Action::SaveAndClose(i) => self.save_tab(i, true),
             Action::SaveAs(i) => self.open_save_as(i),
             Action::NewCollection => {
                 let c = Collection::new("New Collection");
@@ -629,6 +683,8 @@ impl RustmanApp {
                 }
                 self.envs_dirty = true;
             }
+            Action::ExportEnvironment(id) => self.export_environment(id.as_deref()),
+            Action::ImportEnvironmentFile => self.import_environment_file(),
             Action::SetActiveEnvironment(id) => {
                 self.ws.envs.active = id;
                 self.envs_dirty = true;
@@ -694,10 +750,9 @@ impl RustmanApp {
         let Some(c) = self.ws.collections.iter().find(|c| c.id == id) else { return };
         let file_name = format!("{}.postman_collection.json", sanitize_file_name(&c.name));
         let json = postman::export_collection(c);
-        if let Some(path) = rfd::FileDialog::new()
+        if let Some(path) = crate::automation::save_file(rfd::FileDialog::new()
             .set_file_name(file_name)
-            .add_filter("Postman Collection v2.1", &["json"])
-            .save_file()
+            .add_filter("Postman Collection v2.1", &["json"]))
         {
             match std::fs::write(&path, json) {
                 Ok(()) => self.toast(ToastKind::Info, format!("Exported to {}", path.display())),
@@ -706,8 +761,81 @@ impl RustmanApp {
         }
     }
 
+    fn export_environment(&mut self, id: Option<&str>) {
+        let (name, json) = match id {
+            None => ("Globals".to_string(), postman::export_globals(&self.ws.envs.globals)),
+            Some(id) => match self.ws.envs.environments.iter().find(|e| e.id == id) {
+                Some(e) => (e.name.clone(), postman::export_environment(e)),
+                None => return,
+            },
+        };
+        let (suffix, filter) = match id {
+            None => ("postman_globals", "Postman Globals"),
+            Some(_) => ("postman_environment", "Postman Environment"),
+        };
+        let file_name = format!("{}.{suffix}.json", sanitize_file_name(&name));
+        if let Some(path) = crate::automation::save_file(rfd::FileDialog::new().set_file_name(file_name).add_filter(filter, &["json"])) {
+            match std::fs::write(&path, json) {
+                Ok(()) => self.toast(ToastKind::Info, format!("Exported to {}", path.display())),
+                Err(e) => self.toast(ToastKind::Error, format!("Export failed: {e}")),
+            }
+        }
+    }
+
+    fn import_environment_file(&mut self) {
+        let Some(path) = crate::automation::pick_file(rfd::FileDialog::new()
+            .add_filter("Postman Environment / Globals", &["json"]))
+        else {
+            return;
+        };
+        match std::fs::read_to_string(&path) {
+            Ok(text) => match postman::import_environment(&text) {
+                Ok(imp) => self.add_imported_variables(imp),
+                Err(e) => self.toast(ToastKind::Error, format!("Import failed: {e}")),
+            },
+            Err(e) => self.toast(ToastKind::Error, format!("Could not read {}: {e}", path.display())),
+        }
+    }
+
+    /// Adds an imported environment, or merges imported globals by key.
+    pub fn add_imported_variables(&mut self, imp: postman::ImportedVariables) {
+        let mut env = imp.environment;
+        match imp.scope {
+            postman::VariableScope::Globals => {
+                let count = env.variables.len();
+                for v in env.variables {
+                    match self.ws.envs.globals.iter_mut().find(|g| g.key == v.key) {
+                        Some(g) => *g = v,
+                        None => self.ws.envs.globals.push(v),
+                    }
+                }
+                self.envs_dirty = true;
+                self.sidebar = SidebarSection::Environments;
+                self.toast(ToastKind::Info, format!("Imported {count} global variables"));
+            }
+            postman::VariableScope::Environment => {
+                // Importing the same file twice must not clash ids.
+                if self.ws.envs.environments.iter().any(|e| e.id == env.id) {
+                    env.id = new_id();
+                }
+                let (id, name, count) = (env.id.clone(), env.name.clone(), env.variables.len());
+                self.ws.envs.environments.push(env);
+                self.envs_dirty = true;
+                self.sidebar = SidebarSection::Environments;
+                self.toast(ToastKind::Info, format!("Imported environment \"{name}\" ({count} variables)"));
+                if let Some(i) = self.tabs.iter().position(|t| matches!(&t.kind, TabKind::Environment(Some(e)) if *e == id)) {
+                    self.active = i;
+                } else {
+                    self.active = self.push_tab(TabKind::Environment(Some(id)));
+                }
+            }
+        }
+    }
+
     fn import_file(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("Postman Collection", &["json"]).pick_file() else {
+        let Some(path) = crate::automation::pick_file(rfd::FileDialog::new()
+            .add_filter("Postman Collection / Environment", &["json"]))
+        else {
             return;
         };
         match std::fs::read_to_string(&path) {
@@ -716,7 +844,8 @@ impl RustmanApp {
         }
     }
 
-    /// Imports pasted text: a cURL command opens a tab, JSON is a collection.
+    /// Imports pasted text: a cURL command opens a tab, JSON is a collection
+    /// or a Postman environment / globals file.
     pub fn import_text(&mut self, text: &str) {
         let trimmed = text.trim_start();
         if trimmed.starts_with("curl") || trimmed.starts_with("curl.exe") {
@@ -725,6 +854,16 @@ impl RustmanApp {
                     self.new_request_tab(r, None);
                     self.dialog = None;
                     self.toast(ToastKind::Info, "cURL command imported");
+                }
+                Err(e) => self.set_import_error(e.to_string()),
+            }
+            return;
+        }
+        if serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| postman::is_variables_file(&v)) {
+            match postman::import_environment(text) {
+                Ok(imp) => {
+                    self.dialog = None;
+                    self.add_imported_variables(imp);
                 }
                 Err(e) => self.set_import_error(e.to_string()),
             }
@@ -761,16 +900,25 @@ impl RustmanApp {
     fn shortcuts(&mut self, ctx: &egui::Context) {
         use egui::{Key, KeyboardShortcut, Modifiers};
         let sc = |k| KeyboardShortcut::new(Modifiers::COMMAND, k);
-        let (send, save, new, close) = ctx.input_mut(|i| {
+        let (send, save, new, close, find) = ctx.input_mut(|i| {
             (
                 i.consume_shortcut(&sc(Key::Enter)),
                 i.consume_shortcut(&sc(Key::S)),
                 i.consume_shortcut(&sc(Key::T)),
                 i.consume_shortcut(&sc(Key::W)),
+                i.consume_shortcut(&sc(Key::F)),
             )
         });
         if self.dialog.is_some() {
             return;
+        }
+        if find
+            && let Some(t) = self.tabs.get_mut(self.active).and_then(Tab::request_mut)
+            && t.response.as_ref().is_some_and(|r| r.result.is_ok())
+        {
+            t.resp_view = RespView::Body;
+            t.find.open = true;
+            t.find.focus = true;
         }
         if send {
             let perf = self.tabs.get(self.active).is_some_and(|t| t.perf().is_some());
@@ -797,6 +945,12 @@ pub fn sanitize_file_name(name: &str) -> String {
 }
 
 impl eframe::App for RustmanApp {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if let Some(a) = &mut self.automation {
+            a.inject(raw_input);
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll_results();
@@ -805,6 +959,7 @@ impl eframe::App for RustmanApp {
             self.settings.apply(&ctx);
             self.theme_applied = Some(self.settings.clone());
         }
+        self.sync_engine();
         self.shortcuts(&ctx);
         self.run_automation(&ctx);
 
@@ -814,7 +969,10 @@ impl eframe::App for RustmanApp {
         for a in actions {
             self.apply(a, &ctx);
         }
-        self.flush();
+        self.flush(false);
+        if self.envs_dirty {
+            ctx.request_repaint_after(ENV_SAVE_DELAY);
+        }
         if self.last_session_save.elapsed() > Duration::from_secs(2) {
             self.save_session();
         }
@@ -824,7 +982,111 @@ impl eframe::App for RustmanApp {
     }
 
     fn on_exit(&mut self) {
-        self.flush();
+        self.flush(true);
         self.save_session();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustman_core::Collection;
+    use rustman_core::storage::ENVIRONMENTS_FILE;
+
+    fn app(name: &str) -> (RustmanApp, std::path::PathBuf, egui::Context) {
+        let dir = std::env::temp_dir().join(format!("rustman-app-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let ctx = egui::Context::default();
+        let app = RustmanApp::with_store(&ctx, Store::new(&dir));
+        (app, dir, ctx)
+    }
+
+    #[test]
+    fn save_in_close_dialog_saves_then_closes_the_tab() {
+        let (mut app, dir, ctx) = app("close-save");
+        let mut col = Collection::new("API");
+        let req = Request {
+            url: "https://example.com/a".into(),
+            ..Request::default()
+        };
+        col.insert(None, Item::Request(req.clone()));
+        let cid = col.id.clone();
+        app.ws.collections.push(col);
+        app.new_request_tab(req.clone(), Some(cid.clone()));
+        let idx = app.active;
+        let tabs_before = app.tabs.len();
+        app.tabs[idx].request_mut().unwrap().request.url = "https://example.com/changed".into();
+
+        app.apply(Action::CloseTab(idx), &ctx);
+        assert!(matches!(app.dialog, Some(Dialog::ConfirmClose { tab }) if tab == idx));
+        app.dialog = None; // the dialog closes itself when a button is clicked
+        app.apply(Action::SaveAndClose(idx), &ctx);
+
+        assert_eq!(app.tabs.len(), tabs_before - 1, "tab closed after saving");
+        let saved = app.ws.collections[0].find(&req.id).unwrap();
+        assert!(matches!(saved, Item::Request(r) if r.url == "https://example.com/changed"));
+        assert!(app.collections_dirty);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn save_in_close_dialog_for_unsaved_request_asks_where_then_closes() {
+        let (mut app, dir, ctx) = app("close-save-as");
+        app.new_request_tab(Request::default(), None);
+        let idx = app.active;
+        app.tabs[idx].request_mut().unwrap().request.url = "https://example.com".into();
+        app.apply(Action::SaveAndClose(idx), &ctx);
+        assert!(
+            matches!(app.dialog, Some(Dialog::SaveAs { tab, close_after: true, .. }) if tab == idx),
+            "unsaved request opens Save As set to close afterwards"
+        );
+        assert!(app.tabs.len() > idx, "tab stays open until Save As completes");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn environment_writes_wait_for_typing_to_pause() {
+        let (mut app, dir, _ctx) = app("env-debounce");
+        let file = dir.join(ENVIRONMENTS_FILE);
+        app.ws.envs.globals.push(KeyValue::new("k", "v"));
+        app.envs_dirty = true;
+        app.envs_edited_at = Some(Instant::now());
+        app.flush(false);
+        assert!(!file.exists(), "no write while typing");
+        assert!(app.envs_dirty);
+
+        app.envs_edited_at = Some(Instant::now() - ENV_SAVE_DELAY);
+        app.flush(false);
+        assert!(file.exists(), "written once typing paused");
+        assert!(!app.envs_dirty);
+
+        // Exit writes immediately even mid-typing.
+        app.ws.envs.globals[0].value = "v2".into();
+        app.envs_dirty = true;
+        app.envs_edited_at = Some(Instant::now());
+        app.flush(true);
+        assert!(std::fs::read_to_string(&file).unwrap().contains("v2"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn import_text_adds_postman_environment_and_merges_globals() {
+        let (mut app, dir, _ctx) = app("env-import");
+        let env = r#"{"id":"e1","name":"Staging","values":[{"key":"base","value":"https://s","enabled":true}],
+            "_postman_variable_scope":"environment"}"#;
+        app.import_text(env);
+        app.import_text(env);
+        assert_eq!(app.ws.envs.environments.len(), 2);
+        assert_ne!(app.ws.envs.environments[0].id, app.ws.envs.environments[1].id, "re-import gets a new id");
+        assert!(matches!(&app.tabs[app.active].kind, TabKind::Environment(Some(_))));
+
+        app.ws.envs.globals.push(KeyValue::new("token", "old"));
+        let globals = r#"{"name":"Globals","values":[{"key":"token","value":"new","enabled":true},
+            {"key":"extra","value":"1","enabled":true}],"_postman_variable_scope":"globals"}"#;
+        app.import_text(globals);
+        let g: Vec<(&str, &str)> = app.ws.envs.globals.iter().map(|v| (v.key.as_str(), v.value.as_str())).collect();
+        assert_eq!(g, vec![("token", "new"), ("extra", "1")]);
+        assert!(app.envs_dirty);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -80,12 +80,22 @@ impl RustmanApp {
     }
 
     fn section_header(&mut self, ui: &mut Ui, title: &str, add_tip: &str, add: Action) {
+        self.section_header_with(ui, title, add_tip, add, None);
+    }
+
+    /// Section title with a "+" button and an optional extra small button.
+    fn section_header_with(&mut self, ui: &mut Ui, title: &str, add_tip: &str, add: Action, extra: Option<(&str, &str, Action)>) {
         let c = self.colors();
         ui.horizontal(|ui| {
             ui.label(RichText::new(title).strong().color(c.text));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(egui::Button::new("+").small()).on_hover_text(add_tip).clicked() {
                     self.actions.push(add);
+                }
+                if let Some((label, tip, action)) = extra
+                    && ui.add(egui::Button::new(label).small()).on_hover_text(tip).clicked()
+                {
+                    self.actions.push(action);
                 }
             });
         });
@@ -362,7 +372,13 @@ impl RustmanApp {
     // ------------------------------------------------------------ environments
 
     fn environments_view(&mut self, ui: &mut Ui) {
-        self.section_header(ui, "Environments", "New environment", Action::NewEnvironment);
+        self.section_header_with(
+            ui,
+            "Environments",
+            "New environment",
+            Action::NewEnvironment,
+            Some(("Import", "Import a Postman environment or globals file", Action::ImportEnvironmentFile)),
+        );
         let c = self.colors();
         let filter = self.sidebar_filter.to_lowercase();
         let active_tab_env = self.tabs.get(self.active).and_then(|t| match &t.kind {
@@ -371,12 +387,20 @@ impl RustmanApp {
         });
         // Globals row.
         let resp = ui.add(
-            egui::Button::selectable(active_tab_env == Some(None), RichText::new("🌐  Globals").color(c.text))
+            egui::Button::selectable(active_tab_env == Some(None), (RichText::new("🌐  Globals").color(c.text), egui::Atom::grow()))
                 .min_size(Vec2::new(ui.available_width(), 26.0)),
         );
         if resp.clicked() {
             self.actions.push(Action::OpenEnvironment(None));
         }
+        resp.context_menu(|ui| {
+            if ui.button("Open").clicked() {
+                self.actions.push(Action::OpenEnvironment(None));
+            }
+            if ui.button("Export (Postman globals)…").clicked() {
+                self.actions.push(Action::ExportEnvironment(None));
+            }
+        });
         ui.separator();
         if self.ws.envs.environments.is_empty() {
             ui.label(RichText::new("No environments yet. Environments hold sets of variables like {{baseUrl}}.").small().color(c.text_secondary));
@@ -408,9 +432,13 @@ impl RustmanApp {
                         return;
                     }
                     let selected = active_tab_env.as_ref() == Some(&Some(id.clone()));
+                    // Leave exactly the "⋯" button's width; asking for more
+                    // made the panel grow a little every frame.
+                    let menu_w = ui.spacing().interact_size.y + 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x;
                     let resp = ui.add(
-                        egui::Button::selectable(selected, RichText::new(&name).color(c.text))
-                            .min_size(Vec2::new(ui.available_width() - 30.0, 24.0)),
+                        egui::Button::selectable(selected, (RichText::new(&name).color(c.text), egui::Atom::grow()))
+                            .truncate()
+                            .min_size(Vec2::new((ui.available_width() - menu_w).max(40.0), 24.0)),
                     );
                     if resp.clicked() {
                         self.actions.push(Action::OpenEnvironment(Some(id.clone())));
@@ -427,6 +455,9 @@ impl RustmanApp {
                         }
                         if ui.button("Duplicate").clicked() {
                             app.actions.push(Action::DuplicateEnvironment(id.clone()));
+                        }
+                        if ui.button("Export (Postman)…").clicked() {
+                            app.actions.push(Action::ExportEnvironment(Some(id.clone())));
                         }
                         ui.separator();
                         if ui.button(RichText::new("Delete").color(c.error)).clicked() {
@@ -553,22 +584,37 @@ impl RustmanApp {
                 let bg = ui.painter().add(egui::Shape::Noop);
                 let row = ui.vertical(|ui| {
                     ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    // Line 1: status dot, scenario, start time on the right.
                     ui.horizontal(|ui| {
                         let (dot, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
                         ui.painter().circle_filled(dot.center(), 4.0, color);
-                        ui.add(egui::Label::new(RichText::new(&r.scenario).color(c.text)).truncate().selectable(false));
+                        let when = r.started_at.with_timezone(&chrono::Local).format("%b %-d, %H:%M").to_string();
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(RichText::new(when).small().color(c.text_secondary));
+                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                ui.add(egui::Label::new(RichText::new(&r.scenario).color(c.text)).truncate().selectable(false));
+                            });
+                        });
                     });
-                    let when = r.started_at.with_timezone(&chrono::Local).format("%b %-d %H:%M");
-                    ui.label(
-                        RichText::new(format!(
-                            "{when} · {} VUs · {:.0} req/s · p95 {}",
-                            r.vus_max,
-                            r.rps,
-                            rustman_core::load::fmt_ms(r.duration.p95)
-                        ))
-                        .small()
-                        .color(c.text_secondary),
-                    );
+                    // Line 2: key numbers, one line, cut with … when narrow.
+                    ui.horizontal(|ui| {
+                        ui.add_space(14.0);
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!(
+                                    "{} VUs · {:.0} req/s · p95 {}",
+                                    r.vus_max,
+                                    r.rps,
+                                    rustman_core::load::fmt_ms(r.duration.p95)
+                                ))
+                                .small()
+                                .color(c.text_secondary),
+                            )
+                            .truncate()
+                            .selectable(false),
+                        );
+                    });
                 });
                 let rect = row.response.rect.expand2(Vec2::new(2.0, 2.0));
                 let resp = ui.interact(rect, ui.scope_id().with(("perf_run", &r.id)), Sense::click());

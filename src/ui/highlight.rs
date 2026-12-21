@@ -135,9 +135,86 @@ pub fn vars_job(text: &str, vars: &VarContext, colors: &Colors, font: FontId, wr
     job
 }
 
+/// Byte ranges of every ASCII-case-insensitive occurrence of `needle`.
+pub fn find_matches(haystack: &str, needle: &str) -> Vec<std::ops::Range<usize>> {
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    // ASCII lowercasing keeps byte offsets valid for any UTF-8 text.
+    let hay = haystack.to_ascii_lowercase();
+    let needle = needle.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(i) = hay[from..].find(&needle) {
+        let start = from + i;
+        out.push(start..start + needle.len());
+        from = start + needle.len();
+    }
+    out
+}
+
+/// Paints a background behind `matches` (sorted, non-overlapping); the
+/// `current` one gets the stronger colour.
+pub fn mark_matches(job: &mut LayoutJob, matches: &[std::ops::Range<usize>], current: usize, hit: Color32, current_hit: Color32) {
+    if matches.is_empty() {
+        return;
+    }
+    let mut out = Vec::with_capacity(job.sections.len() + matches.len() * 2);
+    let mut m = 0;
+    for sec in std::mem::take(&mut job.sections) {
+        let start = sec.byte_range.start.0;
+        let mut pos = start;
+        let end = sec.byte_range.end.0;
+        while pos < end {
+            while m < matches.len() && matches[m].end <= pos {
+                m += 1;
+            }
+            let (piece_end, bg) = match matches.get(m) {
+                Some(r) if r.start <= pos => (r.end.min(end), Some(if m == current { current_hit } else { hit })),
+                Some(r) => (r.start.min(end), None),
+                None => (end, None),
+            };
+            let mut piece = sec.clone();
+            piece.byte_range = pos.into()..piece_end.into();
+            if pos != start {
+                piece.leading_space = 0.0;
+            }
+            if let Some(bg) = bg {
+                piece.format.background = bg;
+            }
+            out.push(piece);
+            pos = piece_end;
+        }
+    }
+    job.sections = out;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_and_marks_matches() {
+        let text = "Hello hello HÉLLO héllo";
+        let m = find_matches(text, "HeLLo");
+        assert_eq!(m, vec![0..5, 6..11]);
+        assert_eq!(&text[m[1].clone()], "hello");
+        assert_eq!(find_matches(text, "é").len(), 1, "non-ASCII matches exactly");
+        assert!(find_matches(text, "").is_empty());
+
+        let mut job = plain_job(text, Color32::WHITE, FontId::monospace(12.0), 100.0);
+        mark_matches(&mut job, &m, 1, Color32::YELLOW, Color32::RED);
+        let pieces: Vec<(&str, Color32)> = job.sections.iter().map(|s| (&text[s.byte_range.start.0..s.byte_range.end.0], s.format.background)).collect();
+        assert_eq!(
+            pieces,
+            vec![
+                ("Hello", Color32::YELLOW),
+                (" ", Color32::TRANSPARENT),
+                ("hello", Color32::RED),
+                (" HÉLLO héllo", Color32::TRANSPARENT),
+            ]
+        );
+    }
 
     #[test]
     fn tokenizes_keys_strings_numbers_literals() {
