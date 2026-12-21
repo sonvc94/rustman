@@ -4,14 +4,15 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+chrono = "0.4"
 directories = "6.0.0"
 eframe = "0.38.1"
 egui = "0.38.1"
-egui_extras = "0.38.1"
+png = "0.18"
 rfd = "0.18.0"
 rustman-core = { version = "0.1.0", path = "crates/rustman-core" }
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "sync", "time"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 

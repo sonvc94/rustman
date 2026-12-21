@@ -1,0 +1,779 @@
+//! Application state, actions and the eframe entry point.
+
+use crate::tabs::*;
+use crate::theme::{SETTINGS_FILE, Settings, ThemeMode};
+use crate::ui::dialogs::Dialog;
+use rustman_core::storage::{Store, Workspace};
+use rustman_core::*;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+/// Result of a background send, delivered to the UI thread.
+pub struct SendResult {
+    pub tab_id: u64,
+    pub request: Request,
+    pub result: Result<Response, HttpError>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ToastKind {
+    Info,
+    Warning,
+    Error,
+}
+
+pub struct Toast {
+    pub text: String,
+    pub kind: ToastKind,
+    pub created: Instant,
+}
+
+/// What is being renamed inline in the sidebar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RenameTarget {
+    Collection(String),
+    Item { collection_id: String, item_id: String },
+    Environment(String),
+}
+
+/// Deferred UI actions (collected while drawing, applied afterwards).
+#[derive(Clone, Debug)]
+pub enum Action {
+    NewTab,
+    SelectTab(usize),
+    CloseTab(usize),
+    ForceCloseTab(usize),
+    OpenRequest { collection_id: String, request_id: String },
+    OpenHistory(String),
+    OpenEnvironment(Option<String>),
+    Send(usize),
+    Cancel(usize),
+    Save(usize),
+    SaveAs(usize),
+    NewCollection,
+    AddFolder { collection_id: String, parent: Option<String> },
+    AddRequest { collection_id: String, parent: Option<String> },
+    StartRename(RenameTarget, String),
+    CommitRename,
+    CancelRename,
+    DuplicateCollection(String),
+    DuplicateItem { collection_id: String, item_id: String },
+    ConfirmDeleteCollection(String),
+    ConfirmDeleteItem { collection_id: String, item_id: String },
+    DeleteCollection(String),
+    DeleteItem { collection_id: String, item_id: String },
+    ExportCollection(String),
+    OpenImport,
+    ImportFile,
+    ImportText(String),
+    NewEnvironment,
+    DuplicateEnvironment(String),
+    ConfirmDeleteEnvironment(String),
+    DeleteEnvironment(String),
+    SetActiveEnvironment(Option<String>),
+    ClearHistory,
+    DeleteHistory(String),
+    OpenSettings,
+    ToggleTheme,
+}
+
+pub struct RustmanApp {
+    pub store: Store,
+    pub ws: Workspace,
+    pub settings: Settings,
+    pub tabs: Vec<Tab>,
+    pub active: usize,
+    pub next_tab_id: u64,
+    pub sidebar: SidebarSection,
+    pub sidebar_filter: String,
+    pub rename: Option<(RenameTarget, String)>,
+    pub dialog: Option<Dialog>,
+    pub toasts: Vec<Toast>,
+    pub actions: Vec<Action>,
+    pub runtime: tokio::runtime::Runtime,
+    pub engine: HttpEngine,
+    pub tx: mpsc::Sender<SendResult>,
+    pub rx: mpsc::Receiver<SendResult>,
+    pub collections_dirty: bool,
+    pub envs_dirty: bool,
+    pub history_dirty: bool,
+    pub settings_dirty: bool,
+    pub last_session_save: Instant,
+    pub theme_applied: Option<Settings>,
+    pub automation: Option<crate::automation::Automation>,
+}
+
+impl RustmanApp {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        Self::with_store(&cc.egui_ctx, Store::open_default())
+    }
+
+    pub fn with_store(ctx: &egui::Context, store: Store) -> Self {
+        let ws = Workspace::load(&store);
+        let settings: Settings = store.load_or_default(SETTINGS_FILE);
+        let session: Session = store.load_or_default(SESSION_FILE);
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .thread_name("rustman-http")
+            .build()
+            .expect("tokio runtime");
+        let engine = {
+            let _guard = runtime.enter();
+            HttpEngine::new(&EngineOptions::default()).expect("HTTP client")
+        };
+        let (tx, rx) = mpsc::channel();
+        let mut app = Self {
+            store,
+            ws,
+            settings,
+            tabs: Vec::new(),
+            active: 0,
+            next_tab_id: 1,
+            sidebar: session.sidebar,
+            sidebar_filter: String::new(),
+            rename: None,
+            dialog: None,
+            toasts: Vec::new(),
+            actions: Vec::new(),
+            runtime,
+            engine,
+            tx,
+            rx,
+            collections_dirty: false,
+            envs_dirty: false,
+            history_dirty: false,
+            settings_dirty: false,
+            last_session_save: Instant::now(),
+            theme_applied: None,
+            automation: crate::automation::Automation::from_env(),
+        };
+        for t in session.tabs {
+            let kind = match t {
+                SessionTab::Request {
+                    request,
+                    baseline,
+                    collection_id,
+                    view,
+                } => {
+                    let mut rt = RequestTab::new(request, collection_id);
+                    rt.baseline = baseline;
+                    rt.req_view = view;
+                    TabKind::Request(Box::new(rt))
+                }
+                SessionTab::Environment { env_id } => TabKind::Environment(env_id),
+            };
+            app.push_tab(kind);
+        }
+        if app.tabs.is_empty() {
+            app.new_request_tab(Request::default(), None);
+        }
+        app.active = session.active.min(app.tabs.len() - 1);
+        app.settings.apply(ctx);
+        app.theme_applied = Some(app.settings.clone());
+        app
+    }
+
+    pub fn colors(&self) -> crate::theme::Colors {
+        self.settings.colors()
+    }
+
+    pub fn toast(&mut self, kind: ToastKind, text: impl Into<String>) {
+        self.toasts.push(Toast {
+            text: text.into(),
+            kind,
+            created: Instant::now(),
+        });
+    }
+
+    fn push_tab(&mut self, kind: TabKind) -> usize {
+        let id = self.next_tab_id;
+        self.next_tab_id += 1;
+        self.tabs.push(Tab { id, kind });
+        self.tabs.len() - 1
+    }
+
+    pub fn new_request_tab(&mut self, request: Request, collection_id: Option<String>) {
+        let i = self.push_tab(TabKind::Request(Box::new(RequestTab::new(request, collection_id))));
+        self.active = i;
+    }
+
+    pub fn collection_name(&self, id: &str) -> Option<&str> {
+        self.ws.collections.iter().find(|c| c.id == id).map(|c| c.name.as_str())
+    }
+
+    // ------------------------------------------------------------ sending
+
+    pub fn send(&mut self, idx: usize, ctx: &egui::Context) {
+        let Some(tab) = self.tabs.get_mut(idx) else { return };
+        let tab_id = tab.id;
+        let TabKind::Request(t) = &mut tab.kind else { return };
+        if t.in_flight.is_some() {
+            return;
+        }
+        if t.request.url.trim().is_empty() {
+            self.toast(ToastKind::Warning, "Enter a URL first");
+            return;
+        }
+        let vars = self.ws.var_context(t.collection_id.as_deref());
+        let prepared = prepare(&t.request, &vars);
+        let unresolved = prepared.unresolved.clone();
+        let engine = self.engine.clone();
+        let tx = self.tx.clone();
+        let repaint = ctx.clone();
+        let snapshot = t.request.clone();
+        let handle = self.runtime.spawn(async move {
+            let result = engine.execute(&prepared).await;
+            let _ = tx.send(SendResult {
+                tab_id,
+                request: snapshot,
+                result,
+            });
+            repaint.request_repaint();
+        });
+        t.in_flight = Some(InFlight {
+            handle,
+            started: Instant::now(),
+        });
+        if !unresolved.is_empty() {
+            let list = unresolved.iter().map(|v| format!("{{{{{v}}}}}")).collect::<Vec<_>>().join(", ");
+            self.toast(ToastKind::Warning, format!("Unresolved variables sent as-is: {list}"));
+        }
+    }
+
+    pub fn cancel(&mut self, idx: usize) {
+        if let Some(t) = self.tabs.get_mut(idx).and_then(Tab::request_mut)
+            && let Some(f) = t.in_flight.take()
+        {
+            f.handle.abort();
+            t.response = Some(ResponseView::new(Err("Request cancelled".into())));
+        }
+    }
+
+    fn poll_results(&mut self) {
+        while let Ok(res) = self.rx.try_recv() {
+            let (status, time_ms) = match &res.result {
+                Ok(r) => (Some(r.status), Some(r.elapsed_ms())),
+                Err(_) => (None, None),
+            };
+            self.ws.push_history(HistoryEntry {
+                id: new_id(),
+                timestamp: chrono::Utc::now(),
+                request: res.request,
+                status,
+                time_ms,
+            });
+            self.history_dirty = true;
+            if let Some(t) = self.tabs.iter_mut().find(|t| t.id == res.tab_id).and_then(Tab::request_mut) {
+                t.in_flight = None;
+                t.response = Some(ResponseView::new(res.result.map_err(|e| e.to_string())));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ saving
+
+    fn save_tab(&mut self, idx: usize) {
+        let Some(t) = self.tabs.get_mut(idx).and_then(Tab::request_mut) else { return };
+        let saved = t
+            .collection_id
+            .as_ref()
+            .and_then(|cid| self.ws.collections.iter_mut().find(|c| &c.id == cid))
+            .is_some_and(|c| c.update_request(&t.request));
+        if saved {
+            t.mark_saved();
+            self.collections_dirty = true;
+        } else {
+            self.open_save_as(idx);
+        }
+    }
+
+    pub fn open_save_as(&mut self, idx: usize) {
+        let Some(t) = self.tabs.get(idx).and_then(Tab::request) else { return };
+        let name = t.request.display_name().to_string();
+        let collection = t
+            .collection_id
+            .clone()
+            .or_else(|| self.ws.collections.first().map(|c| c.id.clone()));
+        self.dialog = Some(Dialog::SaveAs {
+            tab: idx,
+            name,
+            collection,
+            folder: None,
+            new_collection: String::new(),
+        });
+    }
+
+    /// Saves the tab's request into `collection_id` / `folder` under `name`.
+    pub fn save_into(&mut self, idx: usize, name: String, collection_id: String, folder: Option<String>) {
+        let Some(t) = self.tabs.get_mut(idx).and_then(Tab::request_mut) else { return };
+        let Some(c) = self.ws.collections.iter_mut().find(|c| c.id == collection_id) else { return };
+        // Saving an already-saved request elsewhere creates a copy.
+        if t.collection_id.is_some() {
+            t.request.id = new_id();
+        }
+        t.request.name = name;
+        c.insert(folder.as_deref(), Item::Request(t.request.clone()));
+        t.collection_id = Some(collection_id);
+        t.mark_saved();
+        self.collections_dirty = true;
+        self.toast(ToastKind::Info, "Request saved");
+    }
+
+    fn flush(&mut self) {
+        let mut errors = Vec::new();
+        if self.collections_dirty {
+            self.collections_dirty = false;
+            if let Err(e) = self.ws.save_collections(&self.store) {
+                errors.push(e);
+            }
+        }
+        if self.envs_dirty {
+            self.envs_dirty = false;
+            if let Err(e) = self.ws.save_environments(&self.store) {
+                errors.push(e);
+            }
+        }
+        if self.history_dirty {
+            self.history_dirty = false;
+            if let Err(e) = self.ws.save_history(&self.store) {
+                errors.push(e);
+            }
+        }
+        if self.settings_dirty {
+            self.settings_dirty = false;
+            if let Err(e) = self.store.save(SETTINGS_FILE, &self.settings) {
+                errors.push(e);
+            }
+        }
+        for e in errors {
+            self.toast(ToastKind::Error, format!("Could not save data: {e}"));
+        }
+    }
+
+    pub fn save_session(&mut self) {
+        let s = Session::capture(&self.tabs, self.active, self.sidebar);
+        if let Err(e) = self.store.save(SESSION_FILE, &s) {
+            self.toast(ToastKind::Error, format!("Could not save session: {e}"));
+        }
+        self.last_session_save = Instant::now();
+    }
+
+    // ------------------------------------------------------------ actions
+
+    fn find_tab_for(&self, collection_id: &str, request_id: &str) -> Option<usize> {
+        self.tabs.iter().position(|t| {
+            t.request()
+                .is_some_and(|r| r.collection_id.as_deref() == Some(collection_id) && r.request.id == request_id)
+        })
+    }
+
+    fn apply(&mut self, action: Action, ctx: &egui::Context) {
+        match action {
+            Action::NewTab => self.new_request_tab(Request::default(), None),
+            Action::SelectTab(i) => self.active = i.min(self.tabs.len().saturating_sub(1)),
+            Action::CloseTab(i) => {
+                if self.tabs.get(i).is_some_and(Tab::is_dirty) {
+                    self.dialog = Some(Dialog::ConfirmClose { tab: i });
+                } else {
+                    self.apply(Action::ForceCloseTab(i), ctx);
+                }
+            }
+            Action::ForceCloseTab(i) => {
+                if i < self.tabs.len() {
+                    if let Some(f) = self.tabs[i].request_mut().and_then(|t| t.in_flight.take()) {
+                        f.handle.abort();
+                    }
+                    self.tabs.remove(i);
+                    if self.tabs.is_empty() {
+                        self.new_request_tab(Request::default(), None);
+                    }
+                    if self.active > i || self.active >= self.tabs.len() {
+                        self.active = self.active.saturating_sub(1);
+                    }
+                }
+            }
+            Action::OpenRequest {
+                collection_id,
+                request_id,
+            } => {
+                if let Some(i) = self.find_tab_for(&collection_id, &request_id) {
+                    self.active = i;
+                } else if let Some(r) = self
+                    .ws
+                    .collections
+                    .iter()
+                    .find(|c| c.id == collection_id)
+                    .and_then(|c| c.find_request(&request_id))
+                    .cloned()
+                {
+                    self.new_request_tab(r, Some(collection_id));
+                }
+            }
+            Action::OpenHistory(id) => {
+                if let Some(h) = self.ws.history.iter().find(|h| h.id == id) {
+                    let r = h.request.duplicate();
+                    self.new_request_tab(r, None);
+                }
+            }
+            Action::OpenEnvironment(env) => {
+                if let Some(i) = self
+                    .tabs
+                    .iter()
+                    .position(|t| matches!(&t.kind, TabKind::Environment(e) if *e == env))
+                {
+                    self.active = i;
+                } else {
+                    self.active = self.push_tab(TabKind::Environment(env));
+                }
+            }
+            Action::Send(i) => self.send(i, ctx),
+            Action::Cancel(i) => self.cancel(i),
+            Action::Save(i) => self.save_tab(i),
+            Action::SaveAs(i) => self.open_save_as(i),
+            Action::NewCollection => {
+                let c = Collection::new("New Collection");
+                let id = c.id.clone();
+                self.ws.collections.push(c);
+                self.collections_dirty = true;
+                self.sidebar = SidebarSection::Collections;
+                self.rename = Some((RenameTarget::Collection(id), "New Collection".into()));
+            }
+            Action::AddFolder { collection_id, parent } => {
+                if let Some(c) = self.ws.collections.iter_mut().find(|c| c.id == collection_id) {
+                    let f = Folder::new("New Folder");
+                    let id = f.id.clone();
+                    c.insert(parent.as_deref(), Item::Folder(f));
+                    self.collections_dirty = true;
+                    self.rename = Some((
+                        RenameTarget::Item {
+                            collection_id,
+                            item_id: id,
+                        },
+                        "New Folder".into(),
+                    ));
+                }
+            }
+            Action::AddRequest { collection_id, parent } => {
+                if let Some(c) = self.ws.collections.iter_mut().find(|c| c.id == collection_id) {
+                    let r = Request {
+                        name: "New Request".into(),
+                        ..Default::default()
+                    };
+                    c.insert(parent.as_deref(), Item::Request(r.clone()));
+                    self.collections_dirty = true;
+                    self.new_request_tab(r, Some(collection_id));
+                }
+            }
+            Action::StartRename(target, current) => self.rename = Some((target, current)),
+            Action::CancelRename => self.rename = None,
+            Action::CommitRename => {
+                if let Some((target, name)) = self.rename.take() {
+                    let name = name.trim().to_string();
+                    if !name.is_empty() {
+                        self.rename_target(target, name);
+                    }
+                }
+            }
+            Action::DuplicateCollection(id) => {
+                if let Some(c) = self.ws.collections.iter().find(|c| c.id == id) {
+                    let copy = c.duplicate();
+                    self.ws.collections.push(copy);
+                    self.collections_dirty = true;
+                }
+            }
+            Action::DuplicateItem { collection_id, item_id } => {
+                if let Some(c) = self.ws.collections.iter_mut().find(|c| c.id == collection_id) {
+                    c.duplicate_item(&item_id);
+                    self.collections_dirty = true;
+                }
+            }
+            Action::ConfirmDeleteCollection(id) => {
+                let name = self.collection_name(&id).unwrap_or("").to_string();
+                self.dialog = Some(Dialog::ConfirmDelete {
+                    label: format!("collection \"{name}\""),
+                    action: Action::DeleteCollection(id),
+                });
+            }
+            Action::ConfirmDeleteItem { collection_id, item_id } => {
+                let name = self
+                    .ws
+                    .collections
+                    .iter()
+                    .find(|c| c.id == collection_id)
+                    .and_then(|c| c.find(&item_id))
+                    .map(|i| i.name().to_string())
+                    .unwrap_or_default();
+                self.dialog = Some(Dialog::ConfirmDelete {
+                    label: format!("\"{name}\""),
+                    action: Action::DeleteItem { collection_id, item_id },
+                });
+            }
+            Action::DeleteCollection(id) => {
+                self.ws.collections.retain(|c| c.id != id);
+                self.collections_dirty = true;
+                for t in self.tabs.iter_mut().filter_map(Tab::request_mut) {
+                    if t.collection_id.as_deref() == Some(id.as_str()) {
+                        t.collection_id = None;
+                    }
+                }
+            }
+            Action::DeleteItem { collection_id, item_id } => {
+                if let Some(c) = self.ws.collections.iter_mut().find(|c| c.id == collection_id) {
+                    c.remove(&item_id);
+                    let still: std::collections::HashSet<String> = c.requests().iter().map(|r| r.id.clone()).collect();
+                    for t in self.tabs.iter_mut().filter_map(Tab::request_mut) {
+                        if t.collection_id.as_deref() == Some(collection_id.as_str()) && !still.contains(&t.request.id) {
+                            t.collection_id = None;
+                        }
+                    }
+                    self.collections_dirty = true;
+                }
+            }
+            Action::ExportCollection(id) => self.export_collection(&id),
+            Action::OpenImport => self.dialog = Some(Dialog::Import { text: String::new(), error: None }),
+            Action::ImportFile => self.import_file(),
+            Action::ImportText(text) => self.import_text(&text),
+            Action::NewEnvironment => {
+                let e = Environment::new("New Environment");
+                let id = e.id.clone();
+                self.ws.envs.environments.push(e);
+                self.envs_dirty = true;
+                self.sidebar = SidebarSection::Environments;
+                self.apply(Action::OpenEnvironment(Some(id.clone())), ctx);
+                self.rename = Some((RenameTarget::Environment(id), "New Environment".into()));
+            }
+            Action::DuplicateEnvironment(id) => {
+                if let Some(e) = self.ws.envs.environments.iter().find(|e| e.id == id) {
+                    let mut copy = e.clone();
+                    copy.id = new_id();
+                    copy.name = format!("{} Copy", e.name);
+                    self.ws.envs.environments.push(copy);
+                    self.envs_dirty = true;
+                }
+            }
+            Action::ConfirmDeleteEnvironment(id) => {
+                let name = self
+                    .ws
+                    .envs
+                    .environments
+                    .iter()
+                    .find(|e| e.id == id)
+                    .map(|e| e.name.clone())
+                    .unwrap_or_default();
+                self.dialog = Some(Dialog::ConfirmDelete {
+                    label: format!("environment \"{name}\""),
+                    action: Action::DeleteEnvironment(id),
+                });
+            }
+            Action::DeleteEnvironment(id) => {
+                self.ws.envs.environments.retain(|e| e.id != id);
+                if self.ws.envs.active.as_deref() == Some(id.as_str()) {
+                    self.ws.envs.active = None;
+                }
+                if let Some(i) = self
+                    .tabs
+                    .iter()
+                    .position(|t| matches!(&t.kind, TabKind::Environment(Some(e)) if *e == id))
+                {
+                    self.apply(Action::ForceCloseTab(i), ctx);
+                }
+                self.envs_dirty = true;
+            }
+            Action::SetActiveEnvironment(id) => {
+                self.ws.envs.active = id;
+                self.envs_dirty = true;
+            }
+            Action::ClearHistory => {
+                self.ws.history.clear();
+                self.history_dirty = true;
+            }
+            Action::DeleteHistory(id) => {
+                self.ws.history.retain(|h| h.id != id);
+                self.history_dirty = true;
+            }
+            Action::OpenSettings => self.dialog = Some(Dialog::Settings),
+            Action::ToggleTheme => {
+                self.settings.theme = match self.settings.theme {
+                    ThemeMode::Light => ThemeMode::Dark,
+                    ThemeMode::Dark => ThemeMode::Light,
+                };
+                self.settings_dirty = true;
+            }
+        }
+    }
+
+    fn rename_target(&mut self, target: RenameTarget, name: String) {
+        match target {
+            RenameTarget::Collection(id) => {
+                if let Some(c) = self.ws.collections.iter_mut().find(|c| c.id == id) {
+                    c.name = name;
+                    self.collections_dirty = true;
+                }
+            }
+            RenameTarget::Item { collection_id, item_id } => {
+                if let Some(item) = self
+                    .ws
+                    .collections
+                    .iter_mut()
+                    .find(|c| c.id == collection_id)
+                    .and_then(|c| c.find_mut(&item_id))
+                {
+                    item.set_name(name.clone());
+                    self.collections_dirty = true;
+                    // Keep an open tab's name in sync without marking it dirty.
+                    for t in self.tabs.iter_mut().filter_map(Tab::request_mut) {
+                        if t.collection_id.as_deref() == Some(collection_id.as_str()) && t.request.id == item_id {
+                            t.request.name = name.clone();
+                            t.baseline.name = name.clone();
+                        }
+                    }
+                }
+            }
+            RenameTarget::Environment(id) => {
+                if let Some(e) = self.ws.envs.environments.iter_mut().find(|e| e.id == id) {
+                    e.name = name;
+                    self.envs_dirty = true;
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ import / export
+
+    fn export_collection(&mut self, id: &str) {
+        let Some(c) = self.ws.collections.iter().find(|c| c.id == id) else { return };
+        let file_name = format!("{}.postman_collection.json", sanitize_file_name(&c.name));
+        let json = postman::export_collection(c);
+        if let Some(path) = rfd::FileDialog::new()
+            .set_file_name(file_name)
+            .add_filter("Postman Collection v2.1", &["json"])
+            .save_file()
+        {
+            match std::fs::write(&path, json) {
+                Ok(()) => self.toast(ToastKind::Info, format!("Exported to {}", path.display())),
+                Err(e) => self.toast(ToastKind::Error, format!("Export failed: {e}")),
+            }
+        }
+    }
+
+    fn import_file(&mut self) {
+        let Some(path) = rfd::FileDialog::new().add_filter("Postman Collection", &["json"]).pick_file() else {
+            return;
+        };
+        match std::fs::read_to_string(&path) {
+            Ok(text) => self.import_text(&text),
+            Err(e) => self.toast(ToastKind::Error, format!("Could not read {}: {e}", path.display())),
+        }
+    }
+
+    /// Imports pasted text: a cURL command opens a tab, JSON is a collection.
+    pub fn import_text(&mut self, text: &str) {
+        let trimmed = text.trim_start();
+        if trimmed.starts_with("curl") || trimmed.starts_with("curl.exe") {
+            match curl::parse_curl(text) {
+                Ok(r) => {
+                    self.new_request_tab(r, None);
+                    self.dialog = None;
+                    self.toast(ToastKind::Info, "cURL command imported");
+                }
+                Err(e) => self.set_import_error(e.to_string()),
+            }
+            return;
+        }
+        match postman::import_collection(text) {
+            Ok(mut c) => {
+                // Importing the same collection twice must not clash ids.
+                if self.ws.collections.iter().any(|x| x.id == c.id) {
+                    c = c.duplicate();
+                    c.name = c.name.trim_end_matches(" Copy").to_string();
+                }
+                let name = c.name.clone();
+                let count = c.requests().len();
+                self.ws.collections.push(c);
+                self.collections_dirty = true;
+                self.sidebar = SidebarSection::Collections;
+                self.dialog = None;
+                self.toast(ToastKind::Info, format!("Imported \"{name}\" ({count} requests)"));
+            }
+            Err(e) => self.set_import_error(e.to_string()),
+        }
+    }
+
+    fn set_import_error(&mut self, msg: String) {
+        match &mut self.dialog {
+            Some(Dialog::Import { error, .. }) => *error = Some(msg),
+            _ => self.toast(ToastKind::Error, format!("Import failed: {msg}")),
+        }
+    }
+
+    // ------------------------------------------------------------ frame
+
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        use egui::{Key, KeyboardShortcut, Modifiers};
+        let sc = |k| KeyboardShortcut::new(Modifiers::COMMAND, k);
+        let (send, save, new, close) = ctx.input_mut(|i| {
+            (
+                i.consume_shortcut(&sc(Key::Enter)),
+                i.consume_shortcut(&sc(Key::S)),
+                i.consume_shortcut(&sc(Key::T)),
+                i.consume_shortcut(&sc(Key::W)),
+            )
+        });
+        if self.dialog.is_some() {
+            return;
+        }
+        if send {
+            self.actions.push(Action::Send(self.active));
+        }
+        if save {
+            self.actions.push(Action::Save(self.active));
+        }
+        if new {
+            self.actions.push(Action::NewTab);
+        }
+        if close {
+            self.actions.push(Action::CloseTab(self.active));
+        }
+    }
+}
+
+fn sanitize_file_name(name: &str) -> String {
+    let s: String = name
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' || c == ' ' { c } else { '_' })
+        .collect();
+    if s.trim().is_empty() { "collection".into() } else { s.trim().to_string() }
+}
+
+impl eframe::App for RustmanApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.poll_results();
+        if self.theme_applied.as_ref() != Some(&self.settings) {
+            self.settings.apply(&ctx);
+            self.theme_applied = Some(self.settings.clone());
+        }
+        self.shortcuts(&ctx);
+        self.run_automation(&ctx);
+
+        self.draw(ui);
+
+        let actions = std::mem::take(&mut self.actions);
+        for a in actions {
+            self.apply(a, &ctx);
+        }
+        self.flush();
+        if self.last_session_save.elapsed() > Duration::from_secs(2) {
+            self.save_session();
+        }
+        if self.tabs.iter().any(|t| t.request().is_some_and(|r| r.in_flight.is_some())) || !self.toasts.is_empty() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+    }
+
+    fn on_exit(&mut self) {
+        self.flush();
+        self.save_session();
+    }
+}
