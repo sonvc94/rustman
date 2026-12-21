@@ -75,11 +75,14 @@ pub fn parse(script: &str) -> Result<Vec<Step>, String> {
         .collect()
 }
 
+/// Filled by the screenshot callback once the PNG is written (or failed).
+type ShotSlot = Arc<Mutex<Option<Result<(), String>>>>;
+
 pub struct Automation {
     steps: VecDeque<Step>,
     wait_until: Option<Instant>,
     waiting_send: bool,
-    shot: Option<Arc<Mutex<Option<Result<(), String>>>>>,
+    shot: Option<ShotSlot>,
 }
 
 impl Automation {
