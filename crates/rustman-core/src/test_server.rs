@@ -4,6 +4,7 @@
 //! * `/echo...` – 200 with JSON `{method, path, headers, body}`
 //! * `/status/<code>` – empty response with that status
 //! * `/slow` – waits 5 s before answering
+//! * `/delay/<ms>` – waits `ms` milliseconds, then 200 with body `ok`
 //! * `/redirect` – 302 to `/echo`
 //! * anything else – 404
 
@@ -155,6 +156,10 @@ async fn handle(mut stream: TcpStream) -> std::io::Result<()> {
     } else if let Some(code) = req.path.strip_prefix("/status/") {
         let code: u16 = code.parse().unwrap_or(500);
         (code, "Status", "text/plain", Vec::new(), String::new())
+    } else if let Some(ms) = req.path.strip_prefix("/delay/") {
+        let ms: u64 = ms.parse().unwrap_or(0);
+        tokio::time::sleep(Duration::from_millis(ms)).await;
+        (200, "OK", "text/plain", b"ok".to_vec(), String::new())
     } else if req.path == "/slow" {
         tokio::time::sleep(Duration::from_secs(5)).await;
         (200, "OK", "text/plain", b"slow".to_vec(), String::new())

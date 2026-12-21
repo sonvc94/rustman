@@ -6,6 +6,7 @@
 
 pub mod curl;
 pub mod http;
+pub mod load;
 pub mod model;
 pub mod postman;
 pub mod storage;
