@@ -29,6 +29,20 @@ Rustman is a local-first desktop API client written in Rust. It runs natively on
   - UI scale.
   - Saved across restarts.
 
+## Install
+
+Release files (see `RELEASE_NOTES.md`):
+
+- **macOS 11+ (Apple Silicon and Intel):** open `Rustman-0.1.0-macos-universal.dmg` and drag **Rustman** onto **Applications**. The app is only ad-hoc signed (no Apple Developer ID), so the first launch is blocked by Gatekeeper. Right-click `Rustman.app` → **Open** → **Open**, or run `xattr -dr com.apple.quarantine /Applications/Rustman.app`. On recent macOS you may instead need **System Settings → Privacy & Security → Open Anyway**.
+- **Windows 10/11 x64:** run `Rustman-0.1.0-windows-x64-setup.exe`. It installs for the current user only into `%LOCALAPPDATA%\Programs\Rustman` without admin rights, and adds Start menu and desktop shortcuts and an uninstaller. Or unzip `Rustman-0.1.0-windows-x64.zip` anywhere and run `Rustman.exe` (portable). The files are not code-signed. When SmartScreen says "Windows protected your PC", click **More info** → **Run anyway**.
+- Check downloads with `shasum -a 256 -c SHA256SUMS.txt` (macOS) or `Get-FileHash <file>` (PowerShell).
+
+## Cài đặt (Tiếng Việt)
+
+- **macOS 11 trở lên (Apple Silicon và Intel):** mở `Rustman-0.1.0-macos-universal.dmg`, kéo **Rustman** vào **Applications**. Ứng dụng chỉ được ký ad-hoc (không có Apple Developer ID) nên Gatekeeper sẽ chặn lần mở đầu tiên. Chuột phải vào `Rustman.app` → **Open** → **Open**, hoặc chạy lệnh `xattr -dr com.apple.quarantine /Applications/Rustman.app`. Trên macOS mới, có thể phải vào **System Settings → Privacy & Security → Open Anyway**.
+- **Windows 10/11 x64:** chạy `Rustman-0.1.0-windows-x64-setup.exe`. Bộ cài đặt cho người dùng hiện tại vào `%LOCALAPPDATA%\Programs\Rustman`, không cần quyền admin, và tạo shortcut ở Start menu, Desktop cùng trình gỡ cài đặt. Hoặc giải nén `Rustman-0.1.0-windows-x64.zip` vào thư mục bất kỳ rồi chạy `Rustman.exe` (bản portable). File chưa được ký số: khi SmartScreen báo "Windows protected your PC", bấm **More info** → **Run anyway**.
+- Kiểm tra file tải về: `shasum -a 256 -c SHA256SUMS.txt` (macOS) hoặc `Get-FileHash <file>` (PowerShell).
+
 ## Build and run
 
 Requirements: a stable Rust toolchain (1.88 or newer; edition 2024 with let-chains). No OpenSSL or other system libraries are needed: TLS uses rustls.
@@ -41,6 +55,27 @@ cargo clippy --all-targets -- -D warnings
 ```
 
 On Windows, build natively with the MSVC toolchain (`cargo build --release`). From macOS you can type-check the Windows target with `scripts/check-windows.sh`.
+
+### Release builds
+
+`scripts/release.sh` builds every release file into `dist/` from a clean checkout on macOS: the universal DMG, the Windows zip and installer, `RELEASE_NOTES.md` and `SHA256SUMS.txt`. Add `--copy-to <dir>` to copy them somewhere. `scripts/release-macos.sh` and `scripts/release-windows.sh` run each half on its own.
+
+Tools needed (macOS, one time):
+
+```sh
+curl https://sh.rustup.rs -sSf | sh          # Rust (rustup)
+xcode-select --install                       # clang, lipo, codesign, hdiutil
+brew install mingw-w64 makensis              # Windows linker/windres and NSIS
+scripts/release.sh                           # → dist/
+```
+
+The scripts add the rustup targets they need (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-gnu`). Windows binaries are cross-linked with MinGW-w64 and need only system DLLs (UCRT, which ships with Windows 10 and 11). `build.rs` embeds the icon, version info and manifest into `Rustman.exe`. The icon files in `assets/icon/` come from `scripts/make-icons.sh`.
+
+### Build từ mã nguồn và đóng gói (Tiếng Việt)
+
+Cần Rust stable 1.88 trở lên (cài bằng rustup), không cần OpenSSL. `cargo run --release` để build và mở ứng dụng; file chạy nằm ở `target/release/rustman` (`rustman.exe` trên Windows, build bằng MSVC toolchain). `cargo test` chạy toàn bộ test.
+
+Trên macOS, chạy `scripts/release.sh` từ một bản checkout sạch để tạo mọi file phát hành trong `dist/`: DMG universal, file zip và bộ cài Windows, `RELEASE_NOTES.md` và `SHA256SUMS.txt`. Thêm `--copy-to <thư mục>` để chép kết quả ra nơi khác. Cần cài một lần: rustup, Xcode command line tools (`xcode-select --install`) và `brew install mingw-w64 makensis`.
 
 ## Shortcuts
 

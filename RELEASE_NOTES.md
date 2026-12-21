@@ -1,0 +1,36 @@
+# Rustman 0.1.0
+
+First release of Rustman, a local-first desktop API client written in Rust, with k6-style load testing built in. No account, no login, no cloud.
+
+## Downloads
+
+| File | Platform |
+| --- | --- |
+| `Rustman-0.1.0-macos-universal.dmg` | macOS 11 or newer, Apple Silicon and Intel |
+| `Rustman-0.1.0-windows-x64-setup.exe` | Windows 10/11 x64 installer (per-user, no admin rights) |
+| `Rustman-0.1.0-windows-x64.zip` | Windows 10/11 x64 portable: `Rustman.exe` + `rustman-cli.exe` |
+| `SHA256SUMS.txt` | checksums: `shasum -a 256 -c SHA256SUMS.txt` |
+
+The builds are not signed with a paid certificate. On **macOS**, right-click `Rustman.app` → **Open** the first time, or run `xattr -dr com.apple.quarantine /Applications/Rustman.app`. On **Windows**, if SmartScreen shows "Windows protected your PC", click **More info** → **Run anyway**.
+
+## Features (English)
+
+- **Requests:** GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS; URL ⇄ Params sync; headers with per-row toggles; body none / raw (JSON, Text, XML) / x-www-form-urlencoded / form-data with files; auth No Auth, Basic, Bearer, API Key.
+- **Responses:** background send with cancel; status, time and size; Pretty (coloured JSON) and Raw body, find, copy; response headers.
+- **Workspace:** tabs with unsaved markers; collections with nested folders; environments and globals with `{{variables}}` and Postman dynamic variables (`{{$guid}}`, `{{$timestamp}}`, …); history; per-request settings (SSL verification, timeout, redirects).
+- **Interop:** import/export Postman Collection v2.1 and Postman environments/globals; import cURL commands.
+- **Performance testing (like k6):** fixed VUs, fixed iterations or ramping stages; checks and thresholds; live charts (VUs, requests/s, p50/p95 latency, error rate); k6-style summary with percentiles and TTFB; run history with JSON and HTML report export.
+- **Command line:** `rustman run collection.json --vus 20 --duration 30s --threshold 'p95<300'` (or `rustman-cli run …` on Windows) for CI, exit code 99 when a threshold fails.
+- **Themes:** light and dark, any accent colour, editable main colours, UI scale.
+
+## Tính năng (Tiếng Việt)
+
+- **Request:** GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS; URL đồng bộ với bảng Params; header bật/tắt từng dòng; body none / raw (JSON, Text, XML) / x-www-form-urlencoded / form-data có file; xác thực No Auth, Basic, Bearer, API Key.
+- **Response:** gửi nền, có thể huỷ; hiển thị mã trạng thái, thời gian, dung lượng; body dạng Pretty (JSON tô màu) và Raw, tìm kiếm, sao chép; xem response header.
+- **Không gian làm việc:** nhiều tab, đánh dấu thay đổi chưa lưu; collection với thư mục lồng nhau; environment và globals với `{{biến}}` và biến động kiểu Postman (`{{$guid}}`, `{{$timestamp}}`, …); lịch sử; cài đặt theo request (kiểm tra SSL, timeout, redirect).
+- **Tương thích:** nhập/xuất Postman Collection v2.1 và environment/globals của Postman; nhập lệnh cURL.
+- **Kiểm thử hiệu năng (giống k6):** số VU cố định, số vòng lặp cố định hoặc tăng/giảm theo giai đoạn; checks và thresholds; biểu đồ trực tiếp (VU, request/giây, độ trễ p50/p95, tỉ lệ lỗi); bảng tổng kết kiểu k6 với percentile và TTFB; lịch sử chạy, xuất báo cáo JSON và HTML.
+- **Dòng lệnh:** `rustman run collection.json --vus 20 --duration 30s --threshold 'p95<300'` (hoặc `rustman-cli run …` trên Windows) cho CI, trả mã thoát 99 khi threshold không đạt.
+- **Giao diện:** sáng và tối, đổi màu nhấn tuỳ ý, chỉnh các màu chính, phóng to/thu nhỏ giao diện.
+
+Bản build chưa được ký bằng chứng chỉ trả phí. Trên **macOS**, lần đầu hãy chuột phải vào `Rustman.app` → **Open**, hoặc chạy `xattr -dr com.apple.quarantine /Applications/Rustman.app`. Trên **Windows**, nếu SmartScreen báo "Windows protected your PC", bấm **More info** → **Run anyway**.
