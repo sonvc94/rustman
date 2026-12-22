@@ -2,7 +2,10 @@
 
 use crate::theme::{Colors, method_color};
 use crate::ui::highlight::vars_job;
-use egui::{Color32, Id, Response, RichText, Sense, TextEdit, Ui, Vec2};
+use egui::{
+    ColorImage, Id, Image, Response, RichText, Sense, TextEdit, TextureFilter, TextureHandle,
+    TextureOptions, Ui, Vec2,
+};
 use rustman_core::model::{FormField, FormFieldKind, KeyValue, Method};
 use rustman_core::{VarContext, vars::find_vars};
 
@@ -401,21 +404,21 @@ pub fn accent_button(ui: &mut Ui, text: &str, colors: &Colors, size: Vec2) -> Re
     )
 }
 
-/// Draws the Rustman logo mark: an accent disc with an orbit ring.
-pub fn logo(ui: &mut Ui, size: f32, accent: Color32) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
-    let p = ui.painter();
-    let c = rect.center();
-    p.circle_filled(c, size * 0.5, accent);
-    p.circle_stroke(
-        c,
-        size * 0.3,
-        egui::Stroke::new(size * 0.08, Color32::WHITE),
-    );
-    p.circle_filled(
-        c + egui::vec2(size * 0.21, -size * 0.21),
-        size * 0.1,
-        Color32::WHITE,
-    );
-    resp
+/// Draws the Rustman logo: the "R" tile of the window and bundle icons.
+pub fn logo(ui: &mut Ui, size: f32) -> Response {
+    let id = Id::unique("rustman-logo");
+    let cached: Option<TextureHandle> = ui.ctx().data(|d| d.get_temp(id));
+    let texture = cached.unwrap_or_else(|| {
+        let icon = crate::app_icon();
+        let image = ColorImage::from_rgba_unmultiplied(
+            [icon.width as usize, icon.height as usize],
+            &icon.rgba,
+        );
+        // Mipmaps: the 256 px icon is drawn at a small fraction of its size.
+        let options = TextureOptions::LINEAR.with_mipmap_mode(Some(TextureFilter::Linear));
+        let texture = ui.ctx().load_texture("rustman-logo", image, options);
+        ui.ctx().data_mut(|d| d.insert_temp(id, texture.clone()));
+        texture
+    });
+    ui.add(Image::new(&texture).fit_to_exact_size(Vec2::splat(size)))
 }

@@ -62,7 +62,7 @@ impl RustmanApp {
     fn header(&mut self, ui: &mut Ui) {
         let c = self.colors();
         ui.horizontal_centered(|ui| {
-            widgets::logo(ui, 22.0, c.accent);
+            widgets::logo(ui, 22.0);
             ui.label(RichText::new("Rustman").strong().size(15.0).color(c.text));
             ui.add_space(16.0);
             ui.menu_button("New", |ui| {

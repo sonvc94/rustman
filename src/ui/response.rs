@@ -50,7 +50,7 @@ impl RustmanApp {
             });
             ui.add_space(30.0);
             ui.vertical_centered(|ui| {
-                crate::ui::widgets::logo(ui, 40.0, c.border);
+                crate::ui::widgets::logo(ui, 40.0);
                 ui.add_space(8.0);
                 ui.label(
                     RichText::new("Enter the URL and click Send to get a response")
