@@ -16,7 +16,7 @@
   <key>LSMinimumSystemVersion</key><string>@MIN_MACOS@</string>
   <key>LSRequiresNativeExecution</key><true/>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>Rustman contributors</string>
+  <key>NSHumanReadableCopyright</key><string>Author: sonvc</string>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
 </dict>
 </plist>

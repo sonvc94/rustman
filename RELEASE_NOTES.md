@@ -3,11 +3,13 @@
 **English**
 
 - The app now shows Rustman's own "R" icon in the header and in the empty response panel, instead of the old ring logo.
+- The header now reads "Rustman (by sonvc)". On macOS, **About rustman** shows the version and the author.
 - macOS: the app now asks macOS to run it natively. macOS warns that apps running through Rosetta will stop being supported; on Apple Silicon, opening Rustman normally always uses its Apple Silicon code. The download still contains both the Apple Silicon and Intel versions.
 
 **Tiếng Việt**
 
 - Ứng dụng dùng biểu tượng "R" của Rustman ở thanh tiêu đề và ở khung response trống, thay cho logo hình vòng tròn cũ.
+- Cạnh logo giờ ghi "Rustman (by sonvc)". Trên macOS, mục **About rustman** hiển thị phiên bản và tác giả.
 - macOS: ứng dụng yêu cầu macOS luôn chạy ở chế độ native. macOS cảnh báo rằng ứng dụng chạy qua Rosetta sẽ không còn được hỗ trợ; trên máy Apple Silicon, mở Rustman theo cách thông thường luôn dùng mã Apple Silicon. File tải về vẫn gồm cả bản Apple Silicon và Intel.
 
 | File / Tệp | Platform / Nền tảng |
