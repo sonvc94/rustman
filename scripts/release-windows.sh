@@ -18,6 +18,7 @@ for tool in x86_64-w64-mingw32-gcc x86_64-w64-mingw32-windres makensis zip; do
   command -v $tool >/dev/null || { echo "missing $tool (brew install mingw-w64 makensis)" >&2; exit 1; }
 done
 rustup target add $target >/dev/null
+. scripts/release-env.sh
 export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
 export CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc
 export AR_x86_64_pc_windows_gnu=x86_64-w64-mingw32-ar
@@ -30,6 +31,7 @@ rm -rf "$dist/windows"
 mkdir -p "$stage"
 cp target/$target/release/rustman.exe "$stage/Rustman.exe"
 cp target/$target/release/rustman-cli.exe "$stage/rustman-cli.exe"
+check_no_local_paths "$stage/Rustman.exe" "$stage/rustman-cli.exe"
 cp packaging/windows/README.txt "$stage/README.txt"
 cp LICENSE THIRD_PARTY_NOTICES.txt "$stage/"
 

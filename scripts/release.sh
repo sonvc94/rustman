@@ -21,6 +21,11 @@ shasum -a 256 $files > SHA256SUMS.txt
 cat SHA256SUMS.txt
 if [ -n "$copy_to" ]; then
   mkdir -p "$copy_to"
-  cp $files RELEASE_NOTES.md SHA256SUMS.txt "$copy_to/"
+  # Rename into place: overwriting a DMG that is mounted would corrupt the
+  # volume (and any app running from it); a rename leaves the old file intact.
+  for f in $files RELEASE_NOTES.md SHA256SUMS.txt; do
+    cp "$f" "$copy_to/.$f.new"
+    mv -f "$copy_to/.$f.new" "$copy_to/$f"
+  done
   echo "==> copied to $copy_to"
 fi
