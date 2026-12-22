@@ -3,8 +3,8 @@
 use crate::theme::{Colors, method_color};
 use crate::ui::highlight::vars_job;
 use egui::{
-    ColorImage, Id, Image, Response, RichText, Sense, TextEdit, TextureFilter, TextureHandle,
-    TextureOptions, Ui, Vec2,
+    Color32, ColorImage, FontId, Galley, Id, Image, Response, RichText, Role, Sense, TextEdit,
+    TextureFilter, TextureHandle, TextureOptions, Ui, Vec2, WidgetInfo, vec2,
 };
 use rustman_core::model::{FormField, FormFieldKind, KeyValue, Method};
 use rustman_core::{VarContext, vars::find_vars};
@@ -421,4 +421,27 @@ pub fn logo(ui: &mut Ui, size: f32) -> Response {
         texture
     });
     ui.add(Image::new(&texture).fit_to_exact_size(Vec2::splat(size)))
+}
+
+const APP_NAME_SIZE: f32 = 15.0;
+const BYLINE_SIZE: f32 = APP_NAME_SIZE / 2.0;
+
+/// The header title: "Rustman", then "(by sonvc)" at half the size on the
+/// same baseline (a `LayoutJob` can only align mixed sizes by row edges).
+pub fn app_title(ui: &mut Ui, color: Color32) -> Response {
+    let layout = |text: &str, size| {
+        let font = FontId::proportional(size);
+        ui.painter().layout_no_wrap(text.to_owned(), font, color)
+    };
+    let name = layout("Rustman ", APP_NAME_SIZE);
+    let byline = layout("(by sonvc)", BYLINE_SIZE);
+    let baseline = |g: &Galley| g.rows[0].pos.y + g.rows[0].glyphs[0].pos.y;
+    let offset = vec2(name.size().x, baseline(&name) - baseline(&byline));
+
+    let size = vec2(name.size().x + byline.size().x, name.size().y);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+    resp.widget_info(|| WidgetInfo::labeled(Role::Label, true, "Rustman (by sonvc)"));
+    ui.painter().galley(rect.min, name, color);
+    ui.painter().galley(rect.min + offset, byline, color);
+    resp
 }
