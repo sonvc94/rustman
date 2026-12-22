@@ -30,7 +30,7 @@
 
 | Tính năng | Rustman | Postman |
 | --- | --- | --- |
-| Collection và environment không cần tài khoản | Có | Không, [phải đăng nhập](https://learning.postman.com/docs/getting-started/installation/account/sign-up-for-postman) |
+| Collection và environment không cần tài khoản | Có | Không, [phải đăng nhập](https://blog.postman.com/announcing-new-lightweight-postman-api-client/) |
 | Nơi lưu dữ liệu | File JSON trên máy | Trên máy khi chưa đăng nhập; đồng bộ lên tài khoản khi đăng nhập |
 | Request HTTP, biến, lịch sử, nhập cURL | Có | Có |
 | File Postman Collection v2.1 | Nhập và xuất | Định dạng gốc |

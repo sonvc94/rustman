@@ -30,7 +30,7 @@ Measured on 2026-12-22 on an Apple M6 Mac with 16 GB RAM (macOS 27.2.1), with fr
 
 | Feature | Rustman | Postman |
 | --- | --- | --- |
-| Collections and environments without an account | Yes | No, [signing in is required](https://learning.postman.com/docs/getting-started/installation/account/sign-up-for-postman) |
+| Collections and environments without an account | Yes | No, [signing in is required](https://blog.postman.com/announcing-new-lightweight-postman-api-client/) |
 | Where your data lives | Local JSON files | Local when signed out; synced to your account when signed in |
 | HTTP requests, variables, history, cURL import | Yes | Yes |
 | Postman Collection v2.1 files | Import and export | Native format |
