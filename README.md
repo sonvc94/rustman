@@ -1,6 +1,57 @@
 # Rustman
 
-Rustman is a local-first desktop API client written in Rust. It runs natively on macOS and Windows, with no account, no login and no cloud.
+English | [Tiếng Việt](README.vi.md)
+
+**A small, fast, local-first desktop API client with load testing built in.** Rustman is a native app written in Rust for macOS and Windows. It needs no account and no cloud: your collections stay on your machine as plain JSON.
+
+![Request view: a GET request with params and a formatted JSON response](docs/images/request.png)
+
+![Performance view: a ramping load test with live charts and latency percentiles](docs/images/performance.png)
+
+**[Download the latest release](https://github.com/sonvc94/rustman/releases/latest)** · [Install steps](#install) · [Rustman vs Postman](#rustman-vs-postman) · [Build from source](#build-and-run)
+
+## Rustman vs Postman
+
+| Median on one Mac | Rustman 0.1.0 | Postman 11.80.4 |
+| --- | --- | --- |
+| Download, macOS | **18.3 MB** (Apple Silicon + Intel) | 122.6 MB (Apple Silicon only) |
+| Download, Windows x64 installer | **12.3 MB** | 147.8 MB |
+| Installed size, macOS | **39.9 MB** | 319.2 MB |
+| Cold start, window on screen | **0.49 s** | 1.53 s |
+| Cold start, finished loading | **0.60 s** | 2.53 s |
+| Warm start, window on screen | **0.17 s** | 0.48 s |
+| Warm start, finished loading | **0.23 s** | 1.59 s |
+| Idle memory, all processes | **56 MB** | 493 MB |
+| Processes when idle | **1** | 5 |
+| Idle CPU, % of one core | 0.00% | 1.08% |
+| Windows: installed size, startup, memory, CPU | not measured | not measured |
+
+Measured on 2026-12-22 on an Apple M6 Mac with 16 GB RAM (macOS 27.2.1), with fresh, signed-out profiles. "Finished loading" means the app's CPU use has dropped below 10% of one core for a second. Postman 11.80.4 is the version that was installed on that Mac, not the newest one. Method, raw runs and limitations: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+| Feature | Rustman | Postman |
+| --- | --- | --- |
+| Collections and environments without an account | Yes | No, [signing in is required](https://learning.postman.com/docs/getting-started/installation/account/sign-up-for-postman) |
+| Where your data lives | Local JSON files | Local when signed out; synced to your account when signed in |
+| HTTP requests, variables, history, cURL import | Yes | Yes |
+| Postman Collection v2.1 files | Import and export | Native format |
+| Load testing in the app | Yes: fixed VUs, iterations or ramping stages, with checks and pass/fail thresholds | [Yes](https://learning.postman.com/docs/tests-and-scripts/performance-testing/performance-test-configuration), and it can also [run from Postman's cloud](https://www.postman.com/product/performance-testing/) |
+| Command line runs for CI | Yes: `rustman run`, for load tests | [Yes](https://learning.postman.com/docs/postman-cli/postman-cli-run-collection): Postman CLI, for collections with test scripts |
+| Pre-request and test scripts | **No** | [Yes](https://learning.postman.com/docs/tests-and-scripts/write-scripts/intro-to-scripts/) |
+| Auth types | No Auth, Basic, Bearer, API Key | Those, [OAuth 2.0](https://learning.postman.com/docs/use/send-requests/authorization/oauth-20/) and more |
+| GraphQL, gRPC, WebSocket | **No** | [Yes](https://learning.postman.com/docs/use/send-requests/requests) |
+| OpenAPI import | **No** | [Yes](https://learning.postman.com/docs/integrations/available-integrations/working-with-openAPI/) |
+| Code generation | **No** | [Yes](https://learning.postman.com/docs/use/send-requests/create-requests/generate-code-snippets/) |
+| Mock servers | **No** | [Yes](https://learning.postman.com/docs/design-apis/mock-apis/mock-servers/overview/) |
+| Team workspaces and cloud sync | **No** | [Yes](https://learning.postman.com/docs/collaborating-in-postman/using-workspaces/create-workspaces/) |
+| Source code | Open, MIT | Proprietary |
+
+**Choose Rustman** if you want a light client that opens at once, keeps everything local, works without an account and can load-test the same requests.
+
+**Choose Postman** if you need scripts, OAuth 2.0, GraphQL/gRPC/WebSocket, OpenAPI, mock servers or team collaboration. Rustman has none of these. Postman is also far more mature: this is Rustman's first release, its builds are not signed with a paid certificate, and the Windows build has only been run under Wine, not on a real Windows PC.
+
+Moving over is simple: export a collection from Postman as v2.1 JSON and use **Import** in Rustman.
+
+## Features
 
 - **Requests:** GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS.
   - The URL bar stays in sync with the Params table.
@@ -31,17 +82,11 @@ Rustman is a local-first desktop API client written in Rust. It runs natively on
 
 ## Install
 
-Release files (see `RELEASE_NOTES.md`):
+Get the files from the [latest release](https://github.com/sonvc94/rustman/releases/latest). What is in it: [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 - **macOS 11+ (Apple Silicon and Intel):** open `Rustman-0.1.0-macos-universal.dmg` and drag **Rustman** onto **Applications**. The app is only ad-hoc signed (no Apple Developer ID), so the first launch is blocked by Gatekeeper. Right-click `Rustman.app` → **Open** → **Open**, or run `xattr -dr com.apple.quarantine /Applications/Rustman.app`. On recent macOS you may instead need **System Settings → Privacy & Security → Open Anyway**.
 - **Windows 10/11 x64:** run `Rustman-0.1.0-windows-x64-setup.exe`. It installs for the current user only into `%LOCALAPPDATA%\Programs\Rustman` without admin rights, and adds Start menu and desktop shortcuts and an uninstaller. Or unzip `Rustman-0.1.0-windows-x64.zip` anywhere and run `Rustman.exe` (portable). The files are not code-signed. When SmartScreen says "Windows protected your PC", click **More info** → **Run anyway**.
 - Check downloads with `shasum -a 256 -c SHA256SUMS.txt` (macOS) or `Get-FileHash <file>` (PowerShell).
-
-## Cài đặt (Tiếng Việt)
-
-- **macOS 11 trở lên (Apple Silicon và Intel):** mở `Rustman-0.1.0-macos-universal.dmg`, kéo **Rustman** vào **Applications**. Ứng dụng chỉ được ký ad-hoc (không có Apple Developer ID) nên Gatekeeper sẽ chặn lần mở đầu tiên. Chuột phải vào `Rustman.app` → **Open** → **Open**, hoặc chạy lệnh `xattr -dr com.apple.quarantine /Applications/Rustman.app`. Trên macOS mới, có thể phải vào **System Settings → Privacy & Security → Open Anyway**.
-- **Windows 10/11 x64:** chạy `Rustman-0.1.0-windows-x64-setup.exe`. Bộ cài đặt cho người dùng hiện tại vào `%LOCALAPPDATA%\Programs\Rustman`, không cần quyền admin, và tạo shortcut ở Start menu, Desktop cùng trình gỡ cài đặt. Hoặc giải nén `Rustman-0.1.0-windows-x64.zip` vào thư mục bất kỳ rồi chạy `Rustman.exe` (bản portable). File chưa được ký số: khi SmartScreen báo "Windows protected your PC", bấm **More info** → **Run anyway**.
-- Kiểm tra file tải về: `shasum -a 256 -c SHA256SUMS.txt` (macOS) hoặc `Get-FileHash <file>` (PowerShell).
 
 ## Build and run
 
@@ -72,12 +117,6 @@ scripts/release.sh                           # → dist/
 ```
 
 The scripts add the rustup targets they need (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-gnu`). Windows binaries are cross-linked with MinGW-w64 and need only system DLLs (UCRT, which ships with Windows 10 and 11). `build.rs` embeds the icon, version info and manifest into `Rustman.exe`. The icon files in `assets/icon/` come from `scripts/make-icons.sh`.
-
-### Build từ mã nguồn và đóng gói (Tiếng Việt)
-
-Cần Rust stable 1.88 trở lên (cài bằng rustup), không cần OpenSSL. `cargo run --release` để build và mở ứng dụng; file chạy nằm ở `target/release/rustman` (`rustman.exe` trên Windows, build bằng MSVC toolchain). `cargo test` chạy toàn bộ test.
-
-Trên macOS, chạy `scripts/release.sh` từ một bản checkout sạch để tạo mọi file phát hành trong `dist/`: DMG universal, file zip và bộ cài Windows, `RELEASE_NOTES.md` và `SHA256SUMS.txt`. Thêm `--copy-to <thư mục>` để chép kết quả ra nơi khác. Cần cài một lần: rustup, Xcode command line tools (`xcode-select --install`) và `brew install mingw-w64 makensis`.
 
 ## Shortcuts
 
@@ -149,3 +188,9 @@ rustman run api.json --iterations 1000 --vus 50 --var base=http://localhost:8080
 ```
 
 `rustman run --help` lists every option. The collection file can be Postman v2.1 or a Rustman export. On Windows, `rustman.exe run …` attaches to the calling console. The console-only `rustman-cli` binary (`cargo build --release -p rustman-core`) offers the same command as `rustman-cli run …`.
+
+## License and trademarks
+
+Rustman is released under the [MIT License](LICENSE). Licences of the bundled crates and fonts are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+
+Rustman is an independent project. It is not affiliated with, endorsed by or sponsored by Postman, Inc., or by Grafana Labs, the makers of k6. "Postman" and "k6" are trademarks of their respective owners and are used here only to describe compatibility and for comparison.
