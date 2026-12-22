@@ -2,7 +2,7 @@
 
 English | [Tiếng Việt](README.vi.md)
 
-**A small, fast, local-first desktop API client with load testing built in.** Rustman is a native app written in Rust for macOS and Windows. It needs no account and no cloud: your collections stay on your machine as plain JSON.
+**A small, fast, local-first desktop API client with load testing built in.** Rustman is a native app written in Rust for macOS, Windows and Linux. It needs no account and no cloud: your collections stay on your machine as plain JSON.
 
 ![Request view: a GET request with params and a formatted JSON response](docs/images/request.png)
 
@@ -25,6 +25,7 @@ English | [Tiếng Việt](README.vi.md)
 | Processes when idle | **1** | 5 |
 | Idle CPU, % of one core | 0.01% | 0.76% |
 | Windows: installed size, startup, memory, CPU | not measured | not measured |
+| Linux | not measured | not measured |
 
 Measured on 2026-12-22 on an Apple M6 Mac with 16 GB RAM (macOS 27.2.1), with fresh, signed-out profiles. "Finished loading" means the app's CPU use has dropped below 10% of one core for a second. Postman 12.42.1 was the current stable version that day, downloaded from [Postman's own server](https://dl.pstmn.io/download/version/12.42.1/osx_arm64). Method, raw runs and limitations: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
@@ -47,7 +48,7 @@ Measured on 2026-12-22 on an Apple M6 Mac with 16 GB RAM (macOS 27.2.1), with fr
 
 **Choose Rustman** if you want a light client that opens at once, keeps everything local, works without an account and can load-test the same requests.
 
-**Choose Postman** if you need scripts, OAuth 2.0, GraphQL/gRPC/WebSocket, OpenAPI, mock servers or team collaboration. Rustman has none of these. Postman is also far more mature: Rustman is at an early version, its builds are not signed with a paid certificate, and the Windows build has only been run under Wine, not on a real Windows PC.
+**Choose Postman** if you need scripts, OAuth 2.0, GraphQL/gRPC/WebSocket, OpenAPI, mock servers or team collaboration. Rustman has none of these. Postman is also far more mature: Rustman is at an early version, its builds are not signed with a paid certificate, the Windows build has only been run under Wine, not on a real Windows PC, and the Linux build only in containers with virtual displays, not on a real Linux desktop.
 
 Moving over is simple: export a collection from Postman as v2.1 JSON and use **Import** in Rustman.
 
@@ -84,13 +85,18 @@ Moving over is simple: export a collection from Postman as v2.1 JSON and use **I
 
 Get the files from the [latest release](https://github.com/sonvc94/rustman/releases/latest). What is in it: [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
-- **macOS 11+ (Apple Silicon and Intel):** open `Rustman-0.1.1-macos-universal.dmg` and drag **Rustman** onto **Applications**. The app is only ad-hoc signed (no Apple Developer ID), so the first launch is blocked by Gatekeeper. Right-click `Rustman.app` → **Open** → **Open**, or run `xattr -dr com.apple.quarantine /Applications/Rustman.app`. On recent macOS you may instead need **System Settings → Privacy & Security → Open Anyway**.
-- **Windows 10/11 x64:** run `Rustman-0.1.1-windows-x64-setup.exe`. It installs for the current user only into `%LOCALAPPDATA%\Programs\Rustman` without admin rights, and adds Start menu and desktop shortcuts and an uninstaller. Or unzip `Rustman-0.1.1-windows-x64.zip` anywhere and run `Rustman.exe` (portable). The files are not code-signed. When SmartScreen says "Windows protected your PC", click **More info** → **Run anyway**.
-- Check downloads with `shasum -a 256 -c SHA256SUMS.txt` (macOS) or `Get-FileHash <file>` (PowerShell).
+- **macOS 11+ (Apple Silicon and Intel):** open `Rustman-0.1.2-macos-universal.dmg` and drag **Rustman** onto **Applications**. The app is only ad-hoc signed (no Apple Developer ID), so the first launch is blocked by Gatekeeper. Right-click `Rustman.app` → **Open** → **Open**, or run `xattr -dr com.apple.quarantine /Applications/Rustman.app`. On recent macOS you may instead need **System Settings → Privacy & Security → Open Anyway**.
+- **Windows 10/11 x64:** run `Rustman-0.1.2-windows-x64-setup.exe`. It installs for the current user only into `%LOCALAPPDATA%\Programs\Rustman` without admin rights, and adds Start menu and desktop shortcuts and an uninstaller. Or unzip `Rustman-0.1.2-windows-x64.zip` anywhere and run `Rustman.exe` (portable). The files are not code-signed. When SmartScreen says "Windows protected your PC", click **More info** → **Run anyway**.
+- **Linux x86_64** (Ubuntu 22.04, Debian 12 or newer, and other distributions with glibc 2.35 or newer; X11 and Wayland):
+  - **Ubuntu, Debian:** `sudo apt install ./Rustman-0.1.2-linux-amd64.deb`, then open **Rustman** from the applications menu or run `rustman`. Remove it with `sudo apt remove rustman`.
+  - **Other distributions, or without installing:** `chmod +x Rustman-0.1.2-linux-x86_64.AppImage`, then run `./Rustman-0.1.2-linux-x86_64.AppImage`. If it reports a FUSE error, install your distribution's `fuse3` package or add `--appimage-extract-and-run`.
+  - The app needs a graphics driver with Vulkan or OpenGL ES (Mesa is enough) and `libxkbcommon`. On X11 it also needs `libX11`, `libX11-xcb`, `libxcb`, `libXcursor`, `libXi` and `libxkbcommon-x11`, and on Wayland `libwayland-client` and `libwayland-egl`. Common desktops have them, and the .deb installs them. File dialogs use the desktop portal (`xdg-desktop-portal`), or `zenity` where there is none.
+  - The command line needs no display: `rustman run …`, or `./Rustman-0.1.2-linux-x86_64.AppImage run …`.
+- Check downloads with `shasum -a 256 -c SHA256SUMS.txt` (macOS), `sha256sum -c --ignore-missing SHA256SUMS.txt` (Linux) or `Get-FileHash <file>` (PowerShell).
 
 ## Build and run
 
-Requirements: a stable Rust toolchain (1.88 or newer; edition 2024 with let-chains). No OpenSSL or other system libraries are needed: TLS uses rustls.
+Requirements: a stable Rust toolchain (1.88 or newer; edition 2024 with let-chains). No OpenSSL or other system libraries are needed to build: TLS uses rustls. On Linux you also need a C compiler (`build-essential`).
 
 ```sh
 cargo run --release              # build and start the app
@@ -105,7 +111,7 @@ On Windows, build natively with the MSVC toolchain (`cargo build --release`). Fr
 
 Rustman is MIT licensed (`LICENSE`). `THIRD_PARTY_NOTICES.txt` lists the licences of every crate and font in the binaries; regenerate it with `scripts/gen-notices.py` after changing dependencies (`release.sh` fails if it is stale).
 
-`scripts/release.sh` builds every release file into `dist/` from a clean checkout on macOS: the universal DMG, the Windows zip and installer, `RELEASE_NOTES.md` and `SHA256SUMS.txt`. Add `--copy-to <dir>` to copy them somewhere. `scripts/release-macos.sh` and `scripts/release-windows.sh` run each half on its own.
+`scripts/release.sh` builds every release file into `dist/` from a clean checkout on macOS: the universal DMG, the Windows zip and installer, the Linux AppImage and .deb, `RELEASE_NOTES.md` and `SHA256SUMS.txt`. Add `--copy-to <dir>` to copy them somewhere. `scripts/release-macos.sh`, `scripts/release-windows.sh` and `scripts/release-linux.sh` each build one platform.
 
 Tools needed (macOS, one time):
 
@@ -113,10 +119,11 @@ Tools needed (macOS, one time):
 curl https://sh.rustup.rs -sSf | sh          # Rust (rustup)
 xcode-select --install                       # clang, lipo, codesign, hdiutil
 brew install mingw-w64 makensis              # Windows linker/windres and NSIS
+                                             # Docker Desktop, running: the Linux build
 scripts/release.sh                           # → dist/
 ```
 
-The scripts add the rustup targets they need (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-gnu`). Windows binaries are cross-linked with MinGW-w64 and need only system DLLs (UCRT, which ships with Windows 10 and 11). `build.rs` embeds the icon, version info and manifest into `Rustman.exe`. The icon files in `assets/icon/` come from `scripts/make-icons.sh`.
+The scripts add the rustup targets they need (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-gnu`). Windows binaries are cross-linked with MinGW-w64 and need only system DLLs (UCRT, which ships with Windows 10 and 11). `build.rs` embeds the icon, version info and manifest into `Rustman.exe`. Linux binaries are built in an amd64 Ubuntu 22.04 container (`packaging/linux/Dockerfile`). The icon files in `assets/icon/` come from `scripts/make-icons.sh`.
 
 ## Shortcuts
 
@@ -133,6 +140,7 @@ Everything is plain JSON in the OS app-data directory:
 
 - macOS: `~/Library/Application Support/dev.Rustman.Rustman/`
 - Windows: `%APPDATA%\Rustman\Rustman\data\`
+- Linux: `~/.local/share/rustman/` (or `$XDG_DATA_HOME/rustman/`)
 
 | File | Contents |
 | --- | --- |

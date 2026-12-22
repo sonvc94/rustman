@@ -1,3 +1,30 @@
+# Rustman 0.1.2
+
+**English**
+
+- Rustman now runs on Linux x86_64, with the same features as on macOS and Windows: an AppImage for most distributions and a .deb for Ubuntu 22.04, Debian 12 and newer. It supports X11 and Wayland.
+- Ubuntu, Debian: `sudo apt install ./Rustman-0.1.2-linux-amd64.deb`. Elsewhere: `chmod +x` the AppImage and run it.
+- The Linux build has been tested in containers with virtual displays, not yet on a physical Linux desktop.
+- macOS and Windows: no changes to the app.
+
+**Tiếng Việt**
+
+- Rustman đã có bản cho Linux x86_64, đủ tính năng như trên macOS và Windows: file AppImage cho hầu hết các bản phân phối và file .deb cho Ubuntu 22.04, Debian 12 trở lên. Hỗ trợ cả X11 và Wayland.
+- Ubuntu, Debian: `sudo apt install ./Rustman-0.1.2-linux-amd64.deb`. Bản phân phối khác: `chmod +x` file AppImage rồi chạy.
+- Bản Linux mới được thử trong container với màn hình ảo, chưa thử trên máy Linux thật.
+- macOS và Windows: ứng dụng không có thay đổi.
+
+| File / Tệp | Platform / Nền tảng |
+| --- | --- |
+| `Rustman-0.1.2-macos-universal.dmg` | macOS 11+, Apple Silicon + Intel |
+| `Rustman-0.1.2-windows-x64-setup.exe` | Windows 10/11 x64, installer / bộ cài |
+| `Rustman-0.1.2-windows-x64.zip` | Windows 10/11 x64, portable |
+| `Rustman-0.1.2-linux-x86_64.AppImage` | Linux x86_64, no install / không cần cài |
+| `Rustman-0.1.2-linux-amd64.deb` | Ubuntu 22.04+, Debian 12+ (x86_64) |
+| `SHA256SUMS.txt` | checksums |
+
+---
+
 # Rustman 0.1.1
 
 **English**

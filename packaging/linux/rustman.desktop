@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Rustman
+GenericName=API Client
+Comment=Local-first API client with built-in load testing
+Comment[vi]=Ứng dụng gọi API chạy trên máy bạn, có sẵn kiểm thử tải
+Exec=rustman
+Icon=rustman
+Terminal=false
+Categories=Development;
+Keywords=API;HTTP;REST;Postman;cURL;load test;
+StartupWMClass=rustman

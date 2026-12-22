@@ -2,7 +2,7 @@
 """Regenerates THIRD_PARTY_NOTICES.txt.
 
 Lists every Rust crate that is linked into the shipped binaries (normal
-dependencies of the workspace, for the macOS and Windows release targets) with
+dependencies of the workspace, for the macOS, Windows and Linux release targets) with
 its licence text, plus the fonts embedded in the app. Needs only python3 and
 cargo; it reads the crate sources that cargo already downloaded.
 
@@ -17,7 +17,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "THIRD_PARTY_NOTICES.txt")
-TARGETS = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-gnu"]
+TARGETS = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-gnu", "x86_64-unknown-linux-gnu"]
 LICENSE_FILE = re.compile(r"^(licen[sc]e|copying|unlicense|notice|copyright)", re.I)
 # Fonts compiled into the app, outside any crate's own licence files.
 APP_FONTS = [

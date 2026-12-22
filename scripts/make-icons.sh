@@ -6,6 +6,7 @@
 #   rustman.icns  macOS bundle icon
 #   rustman.ico   Windows exe icon, 16-256 px
 #   window.png    256 px, the window/taskbar icon loaded by src/main.rs
+#   hicolor/      <size>.png, the Linux desktop icons, 16-512 px
 set -eu
 cd "$(dirname "$0")/.."
 out=assets/icon
@@ -28,6 +29,10 @@ for s in 16 24 32 48 64 128 256; do
   sips -z $s $s "$tmp/full.png" --out "$tmp/ico_$s.png" >/dev/null
 done
 cp "$tmp/ico_256.png" "$out/window.png"
+mkdir -p "$out/hicolor"
+for s in 16 24 32 48 64 128 256 512; do
+  sips -z $s $s "$tmp/full.png" --out "$out/hicolor/$s.png" >/dev/null
+done
 # ICO with PNG-compressed entries (supported since Windows Vista).
 python3 -I - "$out/rustman.ico" "$tmp"/ico_16.png "$tmp"/ico_24.png "$tmp"/ico_32.png \
   "$tmp"/ico_48.png "$tmp"/ico_64.png "$tmp"/ico_128.png "$tmp"/ico_256.png <<'PY'

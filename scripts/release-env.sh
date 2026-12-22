@@ -1,4 +1,5 @@
-# Sourced by release-macos.sh and release-windows.sh, from the repo root.
+# Sourced by release-macos.sh, release-windows.sh and release-linux.sh, from the
+# repo root.
 # Keeps the build machine's paths (user name, checkout, cargo and rustup
 # homes) out of the shipped binaries, where panic locations would embed them.
 cargo_home=${CARGO_HOME:-$HOME/.cargo}

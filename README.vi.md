@@ -2,7 +2,7 @@
 
 [English](README.md) | Tiếng Việt
 
-**Ứng dụng gọi API nhỏ gọn, khởi động nhanh, chạy hoàn toàn trên máy bạn và có sẵn kiểm thử tải.** Rustman là ứng dụng native viết bằng Rust cho macOS và Windows. Không cần tài khoản, không cần cloud: collection được lưu trên máy bạn dưới dạng JSON.
+**Ứng dụng gọi API nhỏ gọn, khởi động nhanh, chạy hoàn toàn trên máy bạn và có sẵn kiểm thử tải.** Rustman là ứng dụng native viết bằng Rust cho macOS, Windows và Linux. Không cần tài khoản, không cần cloud: collection được lưu trên máy bạn dưới dạng JSON.
 
 ![Màn hình request: một request GET với bảng Params và response JSON đã định dạng](docs/images/request.png)
 
@@ -25,6 +25,7 @@
 | Số tiến trình khi rảnh | **1** | 5 |
 | CPU khi rảnh, % của một nhân | 0.01% | 0.76% |
 | Windows: dung lượng sau cài, khởi động, RAM, CPU | chưa đo | chưa đo |
+| Linux | chưa đo | chưa đo |
 
 Đo ngày 2026-12-22 trên máy Mac Apple M6, RAM 16 GB (macOS 27.2.1), cả hai dùng profile mới, không đăng nhập. "Tải xong" nghĩa là ứng dụng đã dùng dưới 10% của một nhân CPU trong một giây. Postman 12.42.1 là bản ổn định mới nhất vào ngày đo, tải từ [máy chủ của Postman](https://dl.pstmn.io/download/version/12.42.1/osx_arm64). Cách đo, số liệu từng lần chạy và các giới hạn: [docs/BENCHMARKS.md](docs/BENCHMARKS.md) (tiếng Anh).
 
@@ -47,7 +48,7 @@
 
 **Chọn Rustman** nếu bạn cần một ứng dụng nhẹ, mở lên là dùng được, giữ mọi thứ trên máy, không cần tài khoản và kiểm thử tải được ngay trên các request có sẵn.
 
-**Chọn Postman** nếu bạn cần script, OAuth 2.0, GraphQL/gRPC/WebSocket, OpenAPI, mock server hoặc làm việc nhóm. Rustman chưa có những tính năng này. Postman cũng trưởng thành hơn nhiều: Rustman còn ở phiên bản đầu, bản build chưa ký bằng chứng chỉ trả phí, và bản Windows mới chỉ chạy thử qua Wine, chưa chạy trên máy Windows thật.
+**Chọn Postman** nếu bạn cần script, OAuth 2.0, GraphQL/gRPC/WebSocket, OpenAPI, mock server hoặc làm việc nhóm. Rustman chưa có những tính năng này. Postman cũng trưởng thành hơn nhiều: Rustman còn ở phiên bản đầu, bản build chưa ký bằng chứng chỉ trả phí, bản Windows mới chỉ chạy thử qua Wine, chưa chạy trên máy Windows thật, còn bản Linux mới chỉ chạy thử trong container với màn hình ảo, chưa chạy trên máy Linux thật.
 
 Chuyển sang rất đơn giản: xuất collection từ Postman ở định dạng v2.1 JSON rồi bấm **Import** trong Rustman.
 
@@ -55,15 +56,21 @@ Chuyển sang rất đơn giản: xuất collection từ Postman ở định d�
 
 Tải file từ [bản phát hành mới nhất](https://github.com/sonvc94/rustman/releases/latest). Danh sách tính năng đầy đủ bằng tiếng Việt: [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
-- **macOS 11 trở lên (Apple Silicon và Intel):** mở `Rustman-0.1.1-macos-universal.dmg`, kéo **Rustman** vào **Applications**. Ứng dụng chỉ được ký ad-hoc (không có Apple Developer ID) nên Gatekeeper sẽ chặn lần mở đầu tiên. Chuột phải vào `Rustman.app` → **Open** → **Open**, hoặc chạy lệnh `xattr -dr com.apple.quarantine /Applications/Rustman.app`. Trên macOS mới, có thể phải vào **System Settings → Privacy & Security → Open Anyway**.
-- **Windows 10/11 x64:** chạy `Rustman-0.1.1-windows-x64-setup.exe`. Bộ cài đặt cho người dùng hiện tại vào `%LOCALAPPDATA%\Programs\Rustman`, không cần quyền admin, và tạo shortcut ở Start menu, Desktop cùng trình gỡ cài đặt. Hoặc giải nén `Rustman-0.1.1-windows-x64.zip` vào thư mục bất kỳ rồi chạy `Rustman.exe` (bản portable). File chưa được ký số: khi SmartScreen báo "Windows protected your PC", bấm **More info** → **Run anyway**.
-- Kiểm tra file tải về: `shasum -a 256 -c SHA256SUMS.txt` (macOS) hoặc `Get-FileHash <file>` (PowerShell).
+- **macOS 11 trở lên (Apple Silicon và Intel):** mở `Rustman-0.1.2-macos-universal.dmg`, kéo **Rustman** vào **Applications**. Ứng dụng chỉ được ký ad-hoc (không có Apple Developer ID) nên Gatekeeper sẽ chặn lần mở đầu tiên. Chuột phải vào `Rustman.app` → **Open** → **Open**, hoặc chạy lệnh `xattr -dr com.apple.quarantine /Applications/Rustman.app`. Trên macOS mới, có thể phải vào **System Settings → Privacy & Security → Open Anyway**.
+- **Windows 10/11 x64:** chạy `Rustman-0.1.2-windows-x64-setup.exe`. Bộ cài đặt cho người dùng hiện tại vào `%LOCALAPPDATA%\Programs\Rustman`, không cần quyền admin, và tạo shortcut ở Start menu, Desktop cùng trình gỡ cài đặt. Hoặc giải nén `Rustman-0.1.2-windows-x64.zip` vào thư mục bất kỳ rồi chạy `Rustman.exe` (bản portable). File chưa được ký số: khi SmartScreen báo "Windows protected your PC", bấm **More info** → **Run anyway**.
+- **Linux x86_64** (Ubuntu 22.04, Debian 12 trở lên và các bản phân phối khác có glibc 2.35 trở lên; cả X11 và Wayland):
+  - **Ubuntu, Debian:** chạy `sudo apt install ./Rustman-0.1.2-linux-amd64.deb`, rồi mở **Rustman** từ menu ứng dụng hoặc gõ `rustman`. Gỡ bằng `sudo apt remove rustman`.
+  - **Bản phân phối khác, hoặc không muốn cài:** chạy `chmod +x Rustman-0.1.2-linux-x86_64.AppImage`, rồi `./Rustman-0.1.2-linux-x86_64.AppImage`. Nếu báo lỗi FUSE, hãy cài gói `fuse3` hoặc thêm `--appimage-extract-and-run`.
+  - Ứng dụng cần driver đồ hoạ có Vulkan hoặc OpenGL ES (Mesa là đủ) và `libxkbcommon`. Trên X11 cần thêm `libX11`, `libX11-xcb`, `libxcb`, `libXcursor`, `libXi`, `libxkbcommon-x11`; trên Wayland cần thêm `libwayland-client`, `libwayland-egl`. Các desktop phổ biến đã có sẵn, còn bản .deb tự cài. Hộp thoại chọn file dùng `xdg-desktop-portal`, hoặc `zenity` nếu máy không có portal.
+  - Dòng lệnh không cần màn hình: `rustman run …`, hoặc `./Rustman-0.1.2-linux-x86_64.AppImage run …`.
+  - Dữ liệu lưu ở `~/.local/share/rustman/`.
+- Kiểm tra file tải về: `shasum -a 256 -c SHA256SUMS.txt` (macOS), `sha256sum -c --ignore-missing SHA256SUMS.txt` (Linux) hoặc `Get-FileHash <file>` (PowerShell).
 
 ## Build từ mã nguồn và đóng gói
 
 Cần Rust stable 1.88 trở lên (cài bằng rustup), không cần OpenSSL. `cargo run --release` để build và mở ứng dụng; file chạy nằm ở `target/release/rustman` (`rustman.exe` trên Windows, build bằng MSVC toolchain). `cargo test` chạy toàn bộ test.
 
-Trên macOS, chạy `scripts/release.sh` từ một bản checkout sạch để tạo mọi file phát hành trong `dist/`: DMG universal, file zip và bộ cài Windows, `RELEASE_NOTES.md` và `SHA256SUMS.txt`. Thêm `--copy-to <thư mục>` để chép kết quả ra nơi khác. Cần cài một lần: rustup, Xcode command line tools (`xcode-select --install`) và `brew install mingw-w64 makensis`.
+Trên macOS, chạy `scripts/release.sh` từ một bản checkout sạch để tạo mọi file phát hành trong `dist/`: DMG universal, file zip và bộ cài Windows, AppImage và .deb cho Linux, `RELEASE_NOTES.md` và `SHA256SUMS.txt`. Thêm `--copy-to <thư mục>` để chép kết quả ra nơi khác. Cần cài một lần: rustup, Xcode command line tools (`xcode-select --install`) `brew install mingw-w64 makensis` và Docker Desktop (phải đang chạy, dùng để build bản Linux).
 
 ## Giấy phép và thương hiệu
 

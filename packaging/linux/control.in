@@ -1,0 +1,14 @@
+Package: rustman
+Version: @VERSION@
+Architecture: amd64
+Maintainer: sonvc (https://github.com/sonvc94/rustman)
+Installed-Size: @INSTALLED_SIZE@
+Depends: @SHLIBS@, ca-certificates, libegl1, libwayland-client0, libwayland-egl1, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0
+Recommends: libvulkan1, mesa-vulkan-drivers, xdg-desktop-portal-gtk | xdg-desktop-portal-backend, xdg-utils, zenity
+Section: devel
+Priority: optional
+Homepage: https://github.com/sonvc94/rustman
+Description: local-first desktop API client with load testing
+ Rustman sends HTTP requests, keeps collections as plain JSON on this
+ computer, reads Postman collections, and load-tests the same requests from
+ the app or from the command line (rustman run). No account, no cloud.
