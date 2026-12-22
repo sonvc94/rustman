@@ -3316,7 +3316,7 @@ dependencies = [
 
 [[package]]
 name = "rustman"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "directories",
@@ -3335,7 +3335,7 @@ dependencies = [
 
 [[package]]
 name = "rustman-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64",
  "chrono",

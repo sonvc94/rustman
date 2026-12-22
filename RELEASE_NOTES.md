@@ -1,3 +1,26 @@
+# Rustman 0.1.1
+
+**English**
+
+- The app now shows Rustman's own "R" icon in the header and in the empty response panel, instead of the old ring logo.
+- macOS: the app now asks macOS to run it natively. macOS warns that apps running through Rosetta will stop being supported; on Apple Silicon, opening Rustman normally always uses its Apple Silicon code. The download still contains both the Apple Silicon and Intel versions.
+
+**Tiếng Việt**
+
+- Ứng dụng dùng biểu tượng "R" của Rustman ở thanh tiêu đề và ở khung response trống, thay cho logo hình vòng tròn cũ.
+- macOS: ứng dụng yêu cầu macOS luôn chạy ở chế độ native. macOS cảnh báo rằng ứng dụng chạy qua Rosetta sẽ không còn được hỗ trợ; trên máy Apple Silicon, mở Rustman theo cách thông thường luôn dùng mã Apple Silicon. File tải về vẫn gồm cả bản Apple Silicon và Intel.
+
+| File / Tệp | Platform / Nền tảng |
+| --- | --- |
+| `Rustman-0.1.1-macos-universal.dmg` | macOS 11+, Apple Silicon + Intel |
+| `Rustman-0.1.1-windows-x64-setup.exe` | Windows 10/11 x64, installer / bộ cài |
+| `Rustman-0.1.1-windows-x64.zip` | Windows 10/11 x64, portable |
+| `SHA256SUMS.txt` | checksums |
+
+Everything else is as in 0.1.0, below. / Các phần khác giống bản 0.1.0 bên dưới.
+
+---
+
 # Rustman 0.1.0
 
 First release of Rustman, a local-first desktop API client written in Rust, with k6-style load testing built in. No account, no login, no cloud.
