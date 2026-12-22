@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure Rustman against the Postman installed on this Mac (macOS only).
 
-  scripts/bench-compare.py --dmg dist/Rustman-0.1.0-macos-universal.dmg
+  scripts/bench-compare.py --dmg dist/Rustman-0.1.1-macos-universal.dmg
 
 Reports download size, installed size, cold and warm startup, idle memory,
 process count and idle CPU: raw runs plus medians, as Markdown (stdout) and,
@@ -279,7 +279,13 @@ def installed_mb(path):
 def download_bytes(url):
     req = urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": "curl"})
     with urllib.request.urlopen(req, timeout=30) as r:
-        return int(re.search(r"/(\d+)$", r.headers["Content-Range"]).group(1))
+        if r.status == 206:
+            return int(re.search(r"/(\d+)$", r.headers["Content-Range"]).group(1))
+        # Range ignored and no length reported: read the whole file and count.
+        size = 0
+        while chunk := r.read(1 << 20):
+            size += len(chunk)
+        return size
 
 
 # --- main -------------------------------------------------------------------
