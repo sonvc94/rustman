@@ -12,21 +12,21 @@
 
 ## So sánh Rustman và Postman
 
-| Trung vị trên một máy Mac | Rustman 0.1.0 | Postman 11.80.4 |
+| Trung vị trên một máy Mac | Rustman 0.1.1 | Postman 12.42.1 |
 | --- | --- | --- |
-| Dung lượng tải về, macOS | **18.3 MB** (Apple Silicon + Intel) | 122.6 MB (chỉ Apple Silicon) |
-| Bộ cài Windows x64 | **12.3 MB** | 147.8 MB |
-| Dung lượng sau khi cài, macOS | **39.9 MB** | 319.2 MB |
-| Khởi động nguội, cửa sổ hiện ra | **0.49 s** | 1.53 s |
-| Khởi động nguội, tải xong | **0.60 s** | 2.53 s |
-| Khởi động lại, cửa sổ hiện ra | **0.17 s** | 0.48 s |
-| Khởi động lại, tải xong | **0.23 s** | 1.59 s |
-| RAM khi rảnh, tổng mọi tiến trình | **56 MB** | 493 MB |
+| Dung lượng tải về, macOS | **18.3 MB** (Apple Silicon + Intel) | 211.8 MB (chỉ Apple Silicon) |
+| Bộ cài Windows x64 | **12.3 MB** | 220.9 MB |
+| Dung lượng sau khi cài, macOS | **39.9 MB** | 502.0 MB |
+| Khởi động nguội, cửa sổ hiện ra | **0.45 s** | 1.76 s |
+| Khởi động nguội, tải xong | **0.50 s** | 2.64 s |
+| Khởi động lại, cửa sổ hiện ra | **0.16 s** | 0.37 s |
+| Khởi động lại, tải xong | **0.21 s** | 1.17 s |
+| RAM khi rảnh, tổng mọi tiến trình | **77 MB** | 497 MB |
 | Số tiến trình khi rảnh | **1** | 5 |
-| CPU khi rảnh, % của một nhân | 0.00% | 1.08% |
+| CPU khi rảnh, % của một nhân | 0.01% | 0.76% |
 | Windows: dung lượng sau cài, khởi động, RAM, CPU | chưa đo | chưa đo |
 
-Đo ngày 2026-12-22 trên máy Mac Apple M6, RAM 16 GB (macOS 27.2.1), cả hai dùng profile mới, không đăng nhập. "Tải xong" nghĩa là ứng dụng đã dùng dưới 10% của một nhân CPU trong một giây. Postman 11.80.4 là phiên bản đang cài trên máy đó, không phải bản mới nhất. Cách đo, số liệu từng lần chạy và các giới hạn: [docs/BENCHMARKS.md](docs/BENCHMARKS.md) (tiếng Anh).
+Đo ngày 2026-12-22 trên máy Mac Apple M6, RAM 16 GB (macOS 27.2.1), cả hai dùng profile mới, không đăng nhập. "Tải xong" nghĩa là ứng dụng đã dùng dưới 10% của một nhân CPU trong một giây. Postman 12.42.1 là bản ổn định mới nhất vào ngày đo, tải từ [máy chủ của Postman](https://dl.pstmn.io/download/version/12.42.1/osx_arm64). Cách đo, số liệu từng lần chạy và các giới hạn: [docs/BENCHMARKS.md](docs/BENCHMARKS.md) (tiếng Anh).
 
 | Tính năng | Rustman | Postman |
 | --- | --- | --- |
@@ -47,7 +47,7 @@
 
 **Chọn Rustman** nếu bạn cần một ứng dụng nhẹ, mở lên là dùng được, giữ mọi thứ trên máy, không cần tài khoản và kiểm thử tải được ngay trên các request có sẵn.
 
-**Chọn Postman** nếu bạn cần script, OAuth 2.0, GraphQL/gRPC/WebSocket, OpenAPI, mock server hoặc làm việc nhóm. Rustman chưa có những tính năng này. Postman cũng trưởng thành hơn nhiều: đây là bản phát hành đầu tiên của Rustman, bản build chưa ký bằng chứng chỉ trả phí, và bản Windows mới chỉ chạy thử qua Wine, chưa chạy trên máy Windows thật.
+**Chọn Postman** nếu bạn cần script, OAuth 2.0, GraphQL/gRPC/WebSocket, OpenAPI, mock server hoặc làm việc nhóm. Rustman chưa có những tính năng này. Postman cũng trưởng thành hơn nhiều: Rustman còn ở phiên bản đầu, bản build chưa ký bằng chứng chỉ trả phí, và bản Windows mới chỉ chạy thử qua Wine, chưa chạy trên máy Windows thật.
 
 Chuyển sang rất đơn giản: xuất collection từ Postman ở định dạng v2.1 JSON rồi bấm **Import** trong Rustman.
 
@@ -55,8 +55,8 @@ Chuyển sang rất đơn giản: xuất collection từ Postman ở định d�
 
 Tải file từ [bản phát hành mới nhất](https://github.com/sonvc94/rustman/releases/latest). Danh sách tính năng đầy đủ bằng tiếng Việt: [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
-- **macOS 11 trở lên (Apple Silicon và Intel):** mở `Rustman-0.1.0-macos-universal.dmg`, kéo **Rustman** vào **Applications**. Ứng dụng chỉ được ký ad-hoc (không có Apple Developer ID) nên Gatekeeper sẽ chặn lần mở đầu tiên. Chuột phải vào `Rustman.app` → **Open** → **Open**, hoặc chạy lệnh `xattr -dr com.apple.quarantine /Applications/Rustman.app`. Trên macOS mới, có thể phải vào **System Settings → Privacy & Security → Open Anyway**.
-- **Windows 10/11 x64:** chạy `Rustman-0.1.0-windows-x64-setup.exe`. Bộ cài đặt cho người dùng hiện tại vào `%LOCALAPPDATA%\Programs\Rustman`, không cần quyền admin, và tạo shortcut ở Start menu, Desktop cùng trình gỡ cài đặt. Hoặc giải nén `Rustman-0.1.0-windows-x64.zip` vào thư mục bất kỳ rồi chạy `Rustman.exe` (bản portable). File chưa được ký số: khi SmartScreen báo "Windows protected your PC", bấm **More info** → **Run anyway**.
+- **macOS 11 trở lên (Apple Silicon và Intel):** mở `Rustman-0.1.1-macos-universal.dmg`, kéo **Rustman** vào **Applications**. Ứng dụng chỉ được ký ad-hoc (không có Apple Developer ID) nên Gatekeeper sẽ chặn lần mở đầu tiên. Chuột phải vào `Rustman.app` → **Open** → **Open**, hoặc chạy lệnh `xattr -dr com.apple.quarantine /Applications/Rustman.app`. Trên macOS mới, có thể phải vào **System Settings → Privacy & Security → Open Anyway**.
+- **Windows 10/11 x64:** chạy `Rustman-0.1.1-windows-x64-setup.exe`. Bộ cài đặt cho người dùng hiện tại vào `%LOCALAPPDATA%\Programs\Rustman`, không cần quyền admin, và tạo shortcut ở Start menu, Desktop cùng trình gỡ cài đặt. Hoặc giải nén `Rustman-0.1.1-windows-x64.zip` vào thư mục bất kỳ rồi chạy `Rustman.exe` (bản portable). File chưa được ký số: khi SmartScreen báo "Windows protected your PC", bấm **More info** → **Run anyway**.
 - Kiểm tra file tải về: `shasum -a 256 -c SHA256SUMS.txt` (macOS) hoặc `Get-FileHash <file>` (PowerShell).
 
 ## Build từ mã nguồn và đóng gói

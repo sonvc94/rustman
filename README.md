@@ -12,21 +12,21 @@ English | [Tiếng Việt](README.vi.md)
 
 ## Rustman vs Postman
 
-| Median on one Mac | Rustman 0.1.0 | Postman 11.80.4 |
+| Median on one Mac | Rustman 0.1.1 | Postman 12.42.1 |
 | --- | --- | --- |
-| Download, macOS | **18.3 MB** (Apple Silicon + Intel) | 122.6 MB (Apple Silicon only) |
-| Download, Windows x64 installer | **12.3 MB** | 147.8 MB |
-| Installed size, macOS | **39.9 MB** | 319.2 MB |
-| Cold start, window on screen | **0.49 s** | 1.53 s |
-| Cold start, finished loading | **0.60 s** | 2.53 s |
-| Warm start, window on screen | **0.17 s** | 0.48 s |
-| Warm start, finished loading | **0.23 s** | 1.59 s |
-| Idle memory, all processes | **56 MB** | 493 MB |
+| Download, macOS | **18.3 MB** (Apple Silicon + Intel) | 211.8 MB (Apple Silicon only) |
+| Download, Windows x64 installer | **12.3 MB** | 220.9 MB |
+| Installed size, macOS | **39.9 MB** | 502.0 MB |
+| Cold start, window on screen | **0.45 s** | 1.76 s |
+| Cold start, finished loading | **0.50 s** | 2.64 s |
+| Warm start, window on screen | **0.16 s** | 0.37 s |
+| Warm start, finished loading | **0.21 s** | 1.17 s |
+| Idle memory, all processes | **77 MB** | 497 MB |
 | Processes when idle | **1** | 5 |
-| Idle CPU, % of one core | 0.00% | 1.08% |
+| Idle CPU, % of one core | 0.01% | 0.76% |
 | Windows: installed size, startup, memory, CPU | not measured | not measured |
 
-Measured on 2026-12-22 on an Apple M6 Mac with 16 GB RAM (macOS 27.2.1), with fresh, signed-out profiles. "Finished loading" means the app's CPU use has dropped below 10% of one core for a second. Postman 11.80.4 is the version that was installed on that Mac, not the newest one. Method, raw runs and limitations: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+Measured on 2026-12-22 on an Apple M6 Mac with 16 GB RAM (macOS 27.2.1), with fresh, signed-out profiles. "Finished loading" means the app's CPU use has dropped below 10% of one core for a second. Postman 12.42.1 was the current stable version that day, downloaded from [Postman's own server](https://dl.pstmn.io/download/version/12.42.1/osx_arm64). Method, raw runs and limitations: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 | Feature | Rustman | Postman |
 | --- | --- | --- |
@@ -47,7 +47,7 @@ Measured on 2026-12-22 on an Apple M6 Mac with 16 GB RAM (macOS 27.2.1), with fr
 
 **Choose Rustman** if you want a light client that opens at once, keeps everything local, works without an account and can load-test the same requests.
 
-**Choose Postman** if you need scripts, OAuth 2.0, GraphQL/gRPC/WebSocket, OpenAPI, mock servers or team collaboration. Rustman has none of these. Postman is also far more mature: this is Rustman's first release, its builds are not signed with a paid certificate, and the Windows build has only been run under Wine, not on a real Windows PC.
+**Choose Postman** if you need scripts, OAuth 2.0, GraphQL/gRPC/WebSocket, OpenAPI, mock servers or team collaboration. Rustman has none of these. Postman is also far more mature: Rustman is at an early version, its builds are not signed with a paid certificate, and the Windows build has only been run under Wine, not on a real Windows PC.
 
 Moving over is simple: export a collection from Postman as v2.1 JSON and use **Import** in Rustman.
 
@@ -84,8 +84,8 @@ Moving over is simple: export a collection from Postman as v2.1 JSON and use **I
 
 Get the files from the [latest release](https://github.com/sonvc94/rustman/releases/latest). What is in it: [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
-- **macOS 11+ (Apple Silicon and Intel):** open `Rustman-0.1.0-macos-universal.dmg` and drag **Rustman** onto **Applications**. The app is only ad-hoc signed (no Apple Developer ID), so the first launch is blocked by Gatekeeper. Right-click `Rustman.app` → **Open** → **Open**, or run `xattr -dr com.apple.quarantine /Applications/Rustman.app`. On recent macOS you may instead need **System Settings → Privacy & Security → Open Anyway**.
-- **Windows 10/11 x64:** run `Rustman-0.1.0-windows-x64-setup.exe`. It installs for the current user only into `%LOCALAPPDATA%\Programs\Rustman` without admin rights, and adds Start menu and desktop shortcuts and an uninstaller. Or unzip `Rustman-0.1.0-windows-x64.zip` anywhere and run `Rustman.exe` (portable). The files are not code-signed. When SmartScreen says "Windows protected your PC", click **More info** → **Run anyway**.
+- **macOS 11+ (Apple Silicon and Intel):** open `Rustman-0.1.1-macos-universal.dmg` and drag **Rustman** onto **Applications**. The app is only ad-hoc signed (no Apple Developer ID), so the first launch is blocked by Gatekeeper. Right-click `Rustman.app` → **Open** → **Open**, or run `xattr -dr com.apple.quarantine /Applications/Rustman.app`. On recent macOS you may instead need **System Settings → Privacy & Security → Open Anyway**.
+- **Windows 10/11 x64:** run `Rustman-0.1.1-windows-x64-setup.exe`. It installs for the current user only into `%LOCALAPPDATA%\Programs\Rustman` without admin rights, and adds Start menu and desktop shortcuts and an uninstaller. Or unzip `Rustman-0.1.1-windows-x64.zip` anywhere and run `Rustman.exe` (portable). The files are not code-signed. When SmartScreen says "Windows protected your PC", click **More info** → **Run anyway**.
 - Check downloads with `shasum -a 256 -c SHA256SUMS.txt` (macOS) or `Get-FileHash <file>` (PowerShell).
 
 ## Build and run
